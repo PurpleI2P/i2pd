@@ -112,6 +112,25 @@ namespace http {
 		return date;
 	}
 
+	static std::string HtmlEscape (std::string_view str)
+	{
+		std::string out;
+		out.reserve (str.length ());
+		for (char c : str)
+		{
+			switch (c)
+			{
+				case '&': out += "&amp;"; break;
+				case '<': out += "&lt;"; break;
+				case '>': out += "&gt;"; break;
+				case '"': out += "&quot;"; break;
+				case '\'': out += "&#39;"; break;
+				default: out += c;
+			}
+		}
+		return out;
+	}
+
 	static void ShowUptime (std::stringstream& s, int seconds)
 	{
 		int num;
@@ -466,7 +485,7 @@ namespace http {
 					auto ident = dest->GetIdentHash ();
 					auto& name = dest->GetNickname ();
 					s << "<div class=\"listitem\"><a href=\"" << webroot << "?page=" << HTTP_PAGE_I2CP_LOCAL_DESTINATION << "&i2cp_id=" << it.first << "\">[ ";
-					s << name << " ]</a> &#8660; " << i2p::client::context.GetAddressBook ().ToAddress(ident) <<"</div>\r\n" << std::endl;
+					s << HtmlEscape (name) << " ]</a> &#8660; " << i2p::client::context.GetAddressBook ().ToAddress(ident) <<"</div>\r\n" << std::endl;
 				}
 			}
 			s << "</div>\r\n<br>\r\n";
@@ -1066,7 +1085,7 @@ namespace http {
 				auto& name = it.second->GetLocalDestination ()->GetNickname ();
 				auto sam_id = i2p::data::ByteStreamToBase64 ((const uint8_t *)it.first.data (), it.first.length ()); // base64, becuase session name might be UTF-8
 				s << "<div class=\"listitem\"><a href=\"" << webroot << "?page=" << HTTP_PAGE_SAM_SESSION << "&sam_id=" << sam_id << "\">";
-				s << name << " (" << it.first << ")</a></div>\r\n" << std::endl;
+				s << HtmlEscape (name) << " (" << HtmlEscape (it.first) << ")</a></div>\r\n" << std::endl;
 			}
 			s << "</div>\r\n<br>\r\n";
 		}
