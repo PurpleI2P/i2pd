@@ -1,3 +1,12 @@
+i2pd (3.0.0+git20261129.1032656-1+homelab1) unstable; urgency=medium
+
+  * Homelab build of upstream openssl branch at 1032656 (post 3.0.0).
+  * torrents web: redirect .../web to .../web/ (fix/torrents-web-trailing-slash).
+  * torrents: release buffers of abandoned incomplete pieces and of
+    inactive torrents (fix/torrents-piece-buffer-leak).
+
+ -- benerages <97194040+benerages@users.noreply.github.com>  Mon, 30 Nov 2026 19:30:00 +0100
+
 i2pd (3.0.0-1) unstable; urgency=medium
 
   * updated to version 3.0.0/0.9.71
