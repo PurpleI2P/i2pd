@@ -1,3 +1,10 @@
+i2pd (3.0.0+git20261129.1032656-1+homelab2) unstable; urgency=medium
+
+  * Makefile: pass CPPFLAGS to the compiler, so FORTIFY_SOURCE from
+    dpkg-buildflags is applied (hardening/makefile-cppflags).
+
+ -- benerages <97194040+benerages@users.noreply.github.com>  Mon, 30 Nov 2026 20:05:00 +0100
+
 i2pd (3.0.0+git20261129.1032656-1+homelab1) unstable; urgency=medium
 
   * Homelab build of upstream openssl branch at 1032656 (post 3.0.0).
