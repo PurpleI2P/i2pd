@@ -12,6 +12,9 @@
 #include <string.h>
 #include <chrono>
 #include <future>
+#if defined(__cpp_lib_format)
+#include <format>
+#endif
 #include <utility> // for C++20 with boost < 1.81
 #include <boost/asio.hpp>
 #include <boost/algorithm/string.hpp>
@@ -261,6 +264,14 @@ namespace util
 	void GetDateString (uint64_t timestamp, char * date)
 	{
 		using clock = std::chrono::system_clock;
+#if defined(__cpp_lib_format)
+		std::string d = std::format("{:%Y%m%d}", clock::time_point (std::chrono::seconds(timestamp)));
+		if (d.length () >= 8)
+			memcpy (date, d.c_str (), 8);
+		else
+			memset (date, '0', 8);
+		date[8] = 0;
+#else
 		auto t = clock::to_time_t (clock::time_point (std::chrono::seconds(timestamp)));
 		struct tm tm;
 #ifdef _WIN32
@@ -269,6 +280,7 @@ namespace util
 #else
 		gmtime_r(&t, &tm);
 		snprintf(date, 9, "%04i%02i%02i", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+#endif
 #endif
 	}
 
