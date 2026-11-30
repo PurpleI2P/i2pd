@@ -193,7 +193,7 @@ namespace util
 			{
 				if (c.empty ()) return;
 				T * first = nullptr, * last = &c.front ();
-				c.clear_and_dispose([this, &first](T * p)
+				c.clear_and_dispose([&first](T * p)
 				{
 					p->~T ();
 					*(void * *)p = first;
