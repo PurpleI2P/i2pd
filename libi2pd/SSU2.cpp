@@ -161,7 +161,8 @@ namespace transport
 		m_ConnectedRecently.clear ();
 		m_RequestedPeerTests.clear ();
 
-		m_PacketsPool.ReleaseMt (std::move (m_ReceivedPacketsQueue));
+		m_PacketsPool.ReleaseAndClearMt (m_ReceivedPacketsQueue);
+		m_PacketsPool.ReleaseAndClearMt (m_ProcessedPackets);
 	}
 
 	void SSU2Server::SetLocalAddress (const boost::asio::ip::address& localAddress)
@@ -429,20 +430,6 @@ namespace transport
 		}
 	}
 
-	void SSU2Server::HandleReceivedPackets (boost::intrusive::list<Packet>&& packets)
-	{
-		if (packets.empty ()) return;
-		if (m_IsThroughProxy)
-			for (auto& it: packets)
-				ProcessNextPacketFromProxy (it.buf, it.len);
-		else
-			for (auto& it: packets)
-				ProcessNextPacket (it.buf, it.len, it.from);
-		m_PacketsPool.ReleaseMt (std::move (packets));
-		if (m_LastSession && m_LastSession->GetState () != eSSU2SessionStateTerminated)
-			m_LastSession->FlushData ();
-	}
-
 	void SSU2Server::InsertToReceivedPacketsQueue (Packet * packet)
 	{
 		if (!packet) return;
@@ -468,7 +455,7 @@ namespace transport
 			else
 			{
 				LogPrint (eLogError, "SSU2: Received queue size ", queueSize, " exceeds max size ", SSU2_MAX_RECEIVED_QUEUE_SIZE);
-				m_PacketsPool.ReleaseMt (std::move (packets));
+				m_PacketsPool.ReleaseAndClearMt (packets);
 				queueSize = 0; // invoke processing just in case
 			}
 		}
@@ -478,12 +465,21 @@ namespace transport
 
 	void SSU2Server::HandleReceivedPacketsQueue ()
 	{
-		boost::intrusive::list<Packet> receivedPackets;
 		{
 			std::lock_guard<std::mutex> l(m_ReceivedPacketsQueueMutex);
-			m_ReceivedPacketsQueue.swap (receivedPackets);
+			m_ReceivedPacketsQueue.swap (m_ProcessedPackets);
 		}
-		HandleReceivedPackets (std::move (receivedPackets));
+
+		if (m_ProcessedPackets.empty ()) return;
+		if (m_IsThroughProxy)
+			for (auto& it: m_ProcessedPackets)
+				ProcessNextPacketFromProxy (it.buf, it.len);
+		else
+			for (auto& it: m_ProcessedPackets)
+				ProcessNextPacket (it.buf, it.len, it.from);
+		m_PacketsPool.ReleaseAndClearMt (m_ProcessedPackets);
+		if (m_LastSession && m_LastSession->GetState () != eSSU2SessionStateTerminated)
+			m_LastSession->FlushData ();
 	}
 
 	bool SSU2Server::AddSession (std::shared_ptr<SSU2Session> session)

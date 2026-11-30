@@ -189,7 +189,7 @@ namespace util
 			}
 
 			template<template<typename, typename...>class C, typename... R>
-			void ReleaseMt(C<T, R...>&& c) // intrusive C
+			void ReleaseAndClearMt(C<T, R...>& c) // intrusive C
 			{
 				if (c.empty ()) return;
 				T * first = nullptr, * last = &c.front ();
