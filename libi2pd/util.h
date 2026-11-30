@@ -188,6 +188,21 @@ namespace util
 				this->Splice (first, *(c.begin ()));
 			}
 
+			template<template<typename, typename...>class C, typename... R>
+			void ReleaseMt(C<T, R...>&& c) // intrusive C
+			{
+				if (c.empty ()) return;
+				T * first = nullptr, * last = &c.front ();
+				c.clear_and_dispose([this, &first](T * p)
+				{
+					p->~T ();
+					*(void * *)p = first;
+					first = p;
+				});
+				std::lock_guard<std::mutex> l(m_Mutex);
+				this->Splice (first, last);
+			}
+
 			template<typename... TArgs>
 			std::shared_ptr<T> AcquireSharedMt (TArgs&&... args)
 			{

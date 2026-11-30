@@ -161,8 +161,7 @@ namespace transport
 		m_ConnectedRecently.clear ();
 		m_RequestedPeerTests.clear ();
 
-		m_PacketsPool.ReleaseMt (m_ReceivedPacketsQueue);
-		m_ReceivedPacketsQueue.clear ();
+		m_PacketsPool.ReleaseMt (std::move (m_ReceivedPacketsQueue));
 	}
 
 	void SSU2Server::SetLocalAddress (const boost::asio::ip::address& localAddress)
@@ -377,8 +376,8 @@ namespace transport
 			size_t moreBytes = socket.available (ec);
 			if (!ec && moreBytes)
 			{
-				std::list<Packet *> packets;
-				packets.push_back (packet);
+				boost::intrusive::list<Packet> packets;
+				packets.push_back (*packet);
 				while (moreBytes && packets.size () < SSU2_MAX_NUM_PACKETS_PER_BATCH)
 				{
 					packet = m_PacketsPool.AcquireMt ();
@@ -387,7 +386,7 @@ namespace transport
 					{
 						i2p::transport::transports.UpdateReceivedBytes (packet->len);
 						if (packet->len >= SSU2_MIN_RECEIVED_PACKET_SIZE)
-							packets.push_back (packet);
+							packets.push_back (*packet);
 						else // drop too short packets
 							m_PacketsPool.ReleaseMt (packet);
 						moreBytes = socket.available(ec);
@@ -400,7 +399,7 @@ namespace transport
 						break;
 					}
 				}
-				InsertToReceivedPacketsQueue (packets);
+				InsertToReceivedPacketsQueue (std::move (packets));
 			}
 			else
 				InsertToReceivedPacketsQueue (packet);
@@ -430,16 +429,16 @@ namespace transport
 		}
 	}
 
-	void SSU2Server::HandleReceivedPackets (std::list<Packet *>&& packets)
+	void SSU2Server::HandleReceivedPackets (boost::intrusive::list<Packet>&& packets)
 	{
 		if (packets.empty ()) return;
 		if (m_IsThroughProxy)
-			for (auto it: packets)
-				ProcessNextPacketFromProxy (it->buf, it->len);
+			for (auto& it: packets)
+				ProcessNextPacketFromProxy (it.buf, it.len);
 		else
-			for (auto it: packets)
-				ProcessNextPacket (it->buf, it->len, it->from);
-		m_PacketsPool.ReleaseMt (packets);
+			for (auto& it: packets)
+				ProcessNextPacket (it.buf, it.len, it.from);
+		m_PacketsPool.ReleaseMt (std::move (packets));
 		if (m_LastSession && m_LastSession->GetState () != eSSU2SessionStateTerminated)
 			m_LastSession->FlushData ();
 	}
@@ -451,13 +450,13 @@ namespace transport
 		{
 			std::lock_guard<std::mutex> l(m_ReceivedPacketsQueueMutex);
 			empty = m_ReceivedPacketsQueue.empty ();
-			m_ReceivedPacketsQueue.push_back (packet);
+			m_ReceivedPacketsQueue.push_back (*packet);
 		}
 		if (empty)
 			boost::asio::post (GetService (), [this]() { HandleReceivedPacketsQueue (); });
 	}
 
-	void SSU2Server::InsertToReceivedPacketsQueue (std::list<Packet *>& packets)
+	void SSU2Server::InsertToReceivedPacketsQueue (boost::intrusive::list<Packet>&& packets)
 	{
 		if (packets.empty ()) return;
 		size_t queueSize = 0;
@@ -469,7 +468,7 @@ namespace transport
 			else
 			{
 				LogPrint (eLogError, "SSU2: Received queue size ", queueSize, " exceeds max size ", SSU2_MAX_RECEIVED_QUEUE_SIZE);
-				m_PacketsPool.ReleaseMt (packets);
+				m_PacketsPool.ReleaseMt (std::move (packets));
 				queueSize = 0; // invoke processing just in case
 			}
 		}
@@ -479,7 +478,7 @@ namespace transport
 
 	void SSU2Server::HandleReceivedPacketsQueue ()
 	{
-		std::list<Packet *> receivedPackets;
+		boost::intrusive::list<Packet> receivedPackets;
 		{
 			std::lock_guard<std::mutex> l(m_ReceivedPacketsQueueMutex);
 			m_ReceivedPacketsQueue.swap (receivedPackets);
