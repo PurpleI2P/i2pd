@@ -264,7 +264,7 @@ namespace util
 	void GetDateString (uint64_t timestamp, char * date)
 	{
 		using clock = std::chrono::system_clock;
-#if defined(__cpp_lib_format)
+#if defined(__cpp_lib_format) && !defined(MAC_OSX)
 		std::string d = std::format("{:%Y%m%d}", clock::time_point (std::chrono::seconds(timestamp)));
 		if (d.length () >= 8)
 			memcpy (date, d.c_str (), 8);
