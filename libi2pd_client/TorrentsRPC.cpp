@@ -1084,6 +1084,14 @@ namespace torrents
 			return;
 		}
 
+		if (fileSubUrl.empty () && !target.ends_with ('/'))
+		{
+			// redirect .../web to .../web/, otherwise relative links in index.html don't resolve
+			m_Response.set (boost::beast::http::field::location, "web/");
+			SendResponse (boost::beast::http::status::moved_permanently);
+			return;
+		}
+
 		std::string contentType ("");
 		auto filePath = i2p::fs::GetDataDir () / "torrents" / "web";
 		if (fileSubUrl.empty ())
