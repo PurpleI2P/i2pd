@@ -435,15 +435,30 @@ namespace client
 					leaseSet = it->second;
 					if (leaseSet->IsNewer (buf + offset, len - offset))
 					{
-						leaseSet->Update (buf + offset, len - offset, shared_from_this(), true);
-						if (leaseSet->IsValid () && leaseSet->GetIdentHash () == key && !leaseSet->IsExpired ())
-							LogPrint (eLogDebug, "Destination: Remote LeaseSet updated");
-						else
+						// verify into a separate object first, the existing one might be used by streams
+						std::shared_ptr<i2p::data::LeaseSet> newLeaseSet;
+						if (buf[DATABASE_STORE_TYPE_OFFSET] == i2p::data::NETDB_STORE_TYPE_LEASESET)
 						{
-							LogPrint (eLogDebug, "Destination: Remote LeaseSet update failed");
-							m_RemoteLeaseSets.erase (it);
-							leaseSet = nullptr;
+							if (!from) // LeaseSet1 can't come from ECIESx25519 session
+								newLeaseSet = std::make_shared<i2p::data::LeaseSet> (buf + offset, len - offset, false);
 						}
+						else
+							newLeaseSet = std::make_shared<i2p::data::LeaseSet2> (buf[DATABASE_STORE_TYPE_OFFSET],
+								buf + offset, len - offset, false, shared_from_this ());
+						if (newLeaseSet && newLeaseSet->IsValid () && newLeaseSet->GetIdentHash () == key && !newLeaseSet->IsExpired ())
+						{
+							leaseSet->Update (buf + offset, len - offset, shared_from_this(), false); // signature is verified already
+							if (leaseSet->IsValid () && leaseSet->GetIdentHash () == key && !leaseSet->IsExpired ())
+								LogPrint (eLogDebug, "Destination: Remote LeaseSet updated");
+							else
+							{
+								LogPrint (eLogDebug, "Destination: Remote LeaseSet update failed");
+								m_RemoteLeaseSets.erase (it);
+								leaseSet = nullptr;
+							}
+						}
+						else // keep existing LeaseSet untouched
+							LogPrint (eLogError, "Destination: Remote LeaseSet update verification failed. Not updated");
 					}
 					else
 						LogPrint (eLogDebug, "Destination: Remote LeaseSet is older. Not updated");

@@ -320,6 +320,7 @@ namespace data
 	void LeaseSet2::ReadFromBuffer (const uint8_t * buf, size_t len, std::shared_ptr<LocalDestination> dest,
 		bool readIdentity, bool verifySignature)
 	{
+		SetIsValid (false); // set at the end if everything is fine
 		// standard LS2 header
 		std::shared_ptr<const IdentityEx> identity;
 		if (readIdentity || !GetIdentity ())
