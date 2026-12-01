@@ -112,25 +112,6 @@ namespace http {
 		return date;
 	}
 
-	static std::string HtmlEscape (std::string_view str)
-	{
-		std::string out;
-		out.reserve (str.length ());
-		for (char c : str)
-		{
-			switch (c)
-			{
-				case '&': out += "&amp;"; break;
-				case '<': out += "&lt;"; break;
-				case '>': out += "&gt;"; break;
-				case '"': out += "&quot;"; break;
-				case '\'': out += "&#39;"; break;
-				default: out += c;
-			}
-		}
-		return out;
-	}
-
 	static void ShowUptime (std::stringstream& s, int seconds)
 	{
 		int num;

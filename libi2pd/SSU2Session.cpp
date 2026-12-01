@@ -1893,7 +1893,11 @@ namespace transport
 				break;
 				case eSSU2BlkAddress:
 					LogPrint (eLogDebug, "SSU2: Address");
-					HandleAddress (buf + offset, size);
+					// ignore from unauthenticated peers, TokenRequest's source can be spoofed
+					if (m_State != eSSU2SessionStateTokenRequestReceived && m_State != eSSU2SessionStateSessionRequestReceived)
+						HandleAddress (buf + offset, size);
+					else
+						LogPrint (eLogWarning, "SSU2: Unexpected Address block in state ", (int)m_State, " from ", m_RemoteEndpoint, ". Ignored");
 				break;
 				case eSSU2BlkIntroKey:
 				break;

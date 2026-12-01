@@ -608,6 +608,25 @@ namespace http
 		return decoded;
 	}
 
+	std::string HtmlEscape (std::string_view str)
+	{
+		std::string out;
+		out.reserve (str.length ());
+		for (char c : str)
+		{
+			switch (c)
+			{
+				case '&': out += "&amp;"; break;
+				case '<': out += "&lt;"; break;
+				case '>': out += "&gt;"; break;
+				case '"': out += "&quot;"; break;
+				case '\'': out += "&#39;"; break;
+				default: out += c;
+			}
+		}
+		return out;
+	}
+
 	bool MergeChunkedResponse (std::istream& in, std::ostream& out)
 	{
 		std::string hexLen;
