@@ -180,6 +180,13 @@ namespace http
 	std::string UrlDecode(std::string_view url, bool null = false);
 
 	/**
+	 * @brief Escapes characters with special meaning in HTML (&, <, >, ", ')
+	 * @param str Source string
+	 * @return Escaped string, safe to use in HTML text and quoted attribute values
+	 */
+	std::string HtmlEscape (std::string_view str);
+
+	/**
 	 * @brief Merge HTTP response content with Transfer-Encoding: chunked
 	 * @param in Input stream
 	 * @param out Output stream
