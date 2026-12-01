@@ -586,7 +586,7 @@ namespace transport
 			m_IsEstablished = false;
 			boost::system::error_code ec;
 			#ifdef MAC_OSX
-				m_Socket.cancel ();
+				m_Socket.cancel (ec);
 			#endif
 			m_Socket.shutdown(boost::asio::ip::tcp::socket::shutdown_both, ec);
 			if (ec)
