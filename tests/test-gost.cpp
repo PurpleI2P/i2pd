@@ -1,6 +1,7 @@
 #include <cassert>
 #include <inttypes.h>
 #include <string.h>
+#include <algorithm>
 
 #include "Gost.h"
 
@@ -63,4 +64,27 @@ int main ()
 
 	i2p::crypto::GOSTR3411_2012_256 (example2, 72, digest);
 	assert(memcmp (digest, example2_hash_256, 32) == 0);
+
+	// incremental CTX must produce the same digest regardless of how the input is
+	// split across Update calls
+	auto ctxHash = [](const uint8_t * buf, size_t len, bool is512, size_t chunk, uint8_t * out)
+	{
+		auto ctx = i2p::crypto::GOSTR3411_2012_CTX_new ();
+		i2p::crypto::GOSTR3411_2012_CTX_Init (ctx, is512);
+		for (size_t off = 0; off < len; off += chunk)
+			i2p::crypto::GOSTR3411_2012_CTX_Update (buf + off, std::min (chunk, len - off), ctx);
+		i2p::crypto::GOSTR3411_2012_CTX_Finish (out, ctx);
+		i2p::crypto::GOSTR3411_2012_CTX_free (ctx);
+	};
+	for (size_t chunk : { (size_t)1, (size_t)7, (size_t)31, (size_t)63, (size_t)64, (size_t)65, (size_t)100 })
+	{
+		ctxHash (example1, 63, true, chunk, digest);
+		assert(memcmp (digest, example1_hash_512, 64) == 0);
+		ctxHash (example1, 63, false, chunk, digest);
+		assert(memcmp (digest, example1_hash_256, 32) == 0);
+		ctxHash (example2, 72, true, chunk, digest);
+		assert(memcmp (digest, example2_hash_512, 64) == 0);
+		ctxHash (example2, 72, false, chunk, digest);
+		assert(memcmp (digest, example2_hash_256, 32) == 0);
+	}
 }
