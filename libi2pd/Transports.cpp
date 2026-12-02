@@ -187,6 +187,7 @@ namespace transport
 			delete m_PeerCleanupTimer; m_PeerCleanupTimer = nullptr;
 			delete m_PeerTestTimer; m_PeerTestTimer = nullptr;
 			delete m_UpdateBandwidthTimer; m_UpdateBandwidthTimer = nullptr;
+			m_BanListCleanupTimer.reset (); // destroy before the io_context it's bound to
 			delete m_Work; m_Work = nullptr;
 			delete m_Service; m_Service = nullptr;
 		}
