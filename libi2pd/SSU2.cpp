@@ -163,6 +163,7 @@ namespace transport
 
 		m_PacketsPool.ReleaseAndClearMt (m_ReceivedPacketsQueue);
 		m_PacketsPool.ReleaseAndClearMt (m_ProcessedPackets);
+		m_PacketsPool.ReleaseAndClearMt (m_ReceivedPackets);
 	}
 
 	void SSU2Server::SetLocalAddress (const boost::asio::ip::address& localAddress)
@@ -377,9 +378,8 @@ namespace transport
 			size_t moreBytes = socket.available (ec);
 			if (!ec && moreBytes)
 			{
-				boost::intrusive::list<Packet> packets;
-				packets.push_back (*packet);
-				while (moreBytes && packets.size () < SSU2_MAX_NUM_PACKETS_PER_BATCH)
+				m_ReceivedPackets.push_back (*packet);
+				while (moreBytes && m_ReceivedPackets.size () < SSU2_MAX_NUM_PACKETS_PER_BATCH)
 				{
 					packet = m_PacketsPool.AcquireMt ();
 					packet->len = socket.receive_from (boost::asio::buffer (packet->buf, SSU2_MAX_PACKET_SIZE), packet->from, 0, ec);
@@ -387,7 +387,7 @@ namespace transport
 					{
 						i2p::transport::transports.UpdateReceivedBytes (packet->len);
 						if (packet->len >= SSU2_MIN_RECEIVED_PACKET_SIZE)
-							packets.push_back (*packet);
+							m_ReceivedPackets.push_back (*packet);
 						else // drop too short packets
 							m_PacketsPool.ReleaseMt (packet);
 						moreBytes = socket.available(ec);
@@ -400,7 +400,7 @@ namespace transport
 						break;
 					}
 				}
-				InsertToReceivedPacketsQueue (std::move (packets));
+				InsertToReceivedPacketsQueue ();
 			}
 			else
 				InsertToReceivedPacketsQueue (packet);
@@ -443,19 +443,19 @@ namespace transport
 			boost::asio::post (GetService (), [this]() { HandleReceivedPacketsQueue (); });
 	}
 
-	void SSU2Server::InsertToReceivedPacketsQueue (boost::intrusive::list<Packet>&& packets)
+	void SSU2Server::InsertToReceivedPacketsQueue ()
 	{
-		if (packets.empty ()) return;
+		if (m_ReceivedPackets.empty ()) return;
 		size_t queueSize = 0;
 		{
 			std::lock_guard<std::mutex> l(m_ReceivedPacketsQueueMutex);
 			queueSize = m_ReceivedPacketsQueue.size ();
 			if (queueSize < SSU2_MAX_RECEIVED_QUEUE_SIZE)
-				m_ReceivedPacketsQueue.splice (m_ReceivedPacketsQueue.end (), packets);
+				m_ReceivedPacketsQueue.splice (m_ReceivedPacketsQueue.end (), m_ReceivedPackets);
 			else
 			{
 				LogPrint (eLogError, "SSU2: Received queue size ", queueSize, " exceeds max size ", SSU2_MAX_RECEIVED_QUEUE_SIZE);
-				m_PacketsPool.ReleaseAndClearMt (packets);
+				m_PacketsPool.ReleaseAndClearMt (m_ReceivedPackets);
 				queueSize = 0; // invoke processing just in case
 			}
 		}

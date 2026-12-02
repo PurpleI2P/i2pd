@@ -160,7 +160,7 @@ namespace transport
 				Packet * packet, boost::asio::ip::udp::socket& socket);
 			void ProcessNextPacket (uint8_t * buf, size_t len, const boost::asio::ip::udp::endpoint& senderEndpoint);
 			void InsertToReceivedPacketsQueue (Packet * packet);
-			void InsertToReceivedPacketsQueue (boost::intrusive::list<Packet>&& packets);
+			void InsertToReceivedPacketsQueue (); // m_ReceivedPackets
 			void HandleReceivedPacketsQueue ();
 
 			void ScheduleTermination ();
@@ -222,7 +222,7 @@ namespace transport
 			std::map<boost::asio::ip::udp::endpoint, uint64_t> m_ConnectedRecently; // endpoint -> last activity time in seconds
 			mutable std::mutex m_ConnectedRecentlyMutex;
 			std::unordered_map<uint32_t, std::pair <std::weak_ptr<SSU2PeerTestSession>, uint64_t > > m_RequestedPeerTests; // nonce->(Alice, timestamp)
-			boost::intrusive::list<Packet> m_ReceivedPacketsQueue, m_ProcessedPackets;
+			boost::intrusive::list<Packet> m_ReceivedPacketsQueue, m_ProcessedPackets, m_ReceivedPackets;
 			mutable std::mutex m_ReceivedPacketsQueueMutex;
 			i2p::crypto::AEADChaCha20Poly1305Encryptor m_Encryptor;
 			i2p::crypto::AEADChaCha20Poly1305Decryptor m_Decryptor;
