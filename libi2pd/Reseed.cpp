@@ -12,9 +12,7 @@
 #include <sstream>
 #include <utility> // for C++20 with boost < 1.81
 #include <boost/asio.hpp>
-#include <boost/asio/ssl.hpp>
-#include <boost/beast/core.hpp>
-#include <boost/beast/http.hpp>
+#include <boost/beast.hpp>
 #include <boost/beast/ssl.hpp>
 #include <boost/algorithm/string.hpp>
 #include <openssl/ssl.h>
@@ -676,13 +674,12 @@ namespace data
 					tcp.expires_after (std::chrono::seconds (RESEED_EXCHANGE_TIMEOUT));
 					if(proxyUrl.schema == "http")
 					{
-						namespace http = boost::beast::http;
-						http::request<http::empty_body> proxyReq (http::verb::connect, (url.ipv6 ? "[" + url.host + "]" : url.host) + ":" + std::to_string(url.port), 11); // HTTP 1.1
-						proxyReq.set (http::field::host, proxyReq.target ());
+						boost::beast::http::request<boost::beast::http::empty_body> proxyReq (boost::beast::http::verb::connect, (url.ipv6 ? "[" + url.host + "]" : url.host) + ":" + std::to_string(url.port), 11); // HTTP 1.1
+						proxyReq.set (boost::beast::http::field::host, proxyReq.target ());
 						auto auth = i2p::http::CreateBasicAuthorizationString (proxyUrl.user, proxyUrl.pass);
 						if (!auth.empty ())
-							proxyReq.set (http::field::proxy_authorization, auth);
-						http::async_write (tcp, proxyReq, [&ecode](const boost::system::error_code& ec, size_t) { ecode = ec; });
+							proxyReq.set (boost::beast::http::field::proxy_authorization, auth);
+						boost::beast::http::async_write (tcp, proxyReq, [&ecode](const boost::system::error_code& ec, size_t) { ecode = ec; });
 						Run (service);
 						if (ecode)
 						{
@@ -690,16 +687,16 @@ namespace data
 							return "";
 						}
 						boost::beast::flat_buffer buffer;
-						http::response_parser<http::empty_body> proxyRes;
+						boost::beast::http::response_parser<boost::beast::http::empty_body> proxyRes;
 						proxyRes.skip (true); // a reply to CONNECT has no body
-						http::async_read (tcp, buffer, proxyRes, [&ecode](const boost::system::error_code& ec, size_t) { ecode = ec; });
+						boost::beast::http::async_read (tcp, buffer, proxyRes, [&ecode](const boost::system::error_code& ec, size_t) { ecode = ec; });
 						Run (service);
 						if (ecode)
 						{
 							LogPrint(eLogError, "Reseed: HTTP CONNECT read error: ", ecode.message());
 							return "";
 						}
-						if (proxyRes.get ().result () != http::status::ok)
+						if (proxyRes.get ().result () != boost::beast::http::status::ok)
 						{
 							LogPrint(eLogError, "Reseed: HTTP CONNECT got bad status: ", proxyRes.get ().result_int ());
 							return "";
@@ -782,44 +779,50 @@ namespace data
 	template<typename Stream>
 	std::string Reseeder::ReseedRequest (boost::asio::io_context& service, Stream& s, const i2p::http::URL& url)
 	{
-		namespace http = boost::beast::http;
 		bool follow; i2p::config::GetOption("reseed.followredirect", follow);
 		boost::system::error_code ecode;
-		const std::string uri = url.to_string ();
-		http::request<http::empty_body> req (http::verb::get, uri, 10); // HTTP 1.0
-		req.set (http::field::host, url.ipv6 ? "[" + url.host + "]" : url.host);
-		req.set (http::field::user_agent, "Wget/1.11.4");
-		http::async_write (s, req, [&ecode](const boost::system::error_code& ec, size_t) { ecode = ec; });
+		auto uri = url.to_string ();
+		boost::beast::http::request<boost::beast::http::empty_body> req (boost::beast::http::verb::get, uri, 10); // HTTP 1.0
+		req.set (boost::beast::http::field::host, url.ipv6 ? "[" + url.host + "]" : url.host);
+		req.set (boost::beast::http::field::user_agent, "Wget/1.11.4");
+		boost::beast::http::async_write (s, req, [&ecode](const boost::system::error_code& ec, size_t) { ecode = ec; });
 		Run (service);
 
 		boost::beast::flat_buffer buffer;
-		http::response<http::string_body> res;
+		boost::beast::http::response<boost::beast::http::string_body> res;
 		if (!ecode)
 		{
-			http::async_read (s, buffer, res, [&ecode](const boost::system::error_code& ec, size_t) { ecode = ec; });
+			boost::beast::http::async_read (s, buffer, res, [&ecode](const boost::system::error_code& ec, size_t) { ecode = ec; });
 			Run (service);
 		}
-		if (ecode) {
+		if (ecode)
+		{
 			LogPrint(eLogWarning, "Reseed: Incomplete/broken response from ", uri, ": ", ecode.message ());
 			return "";
 		}
 
-		const int code = res.result_int ();
-		if ((code == 301 || code == 302 || code == 307) && follow) {
-			LogPrint(eLogDebug, "Reseed: Received redirect from ", uri);
+		if (res.result () != boost::beast::http::status::ok)
+		{
+			if ((res.result () == boost::beast::http::status::moved_permanently || // 301
+				res.result () == boost::beast::http::status::found ||  // 302
+				res.result () == boost::beast::http::status::temporary_redirect) && follow) // 307
+			{
+				LogPrint(eLogDebug, "Reseed: Received redirect from ", uri);
 
-			std::string location (res[http::field::location]);
-			if (location.length() == 0) {
-				LogPrint(eLogWarning, "Reseed: Broken redirect from ", uri);
+				const auto& location = res[boost::beast::http::field::location];
+				if (location.empty ())
+				{
+					LogPrint(eLogWarning, "Reseed: Broken redirect from ", uri);
+					return "";
+				}
+				bool isHttps = location.starts_with ("https://");
+				return (isHttps ? HttpsRequest (location) : YggdrasilRequest (location));
+			}
+			else
+			{
+				LogPrint(eLogError, "Reseed: Failed to reseed from ", uri, ", http code ", res.result_int());
 				return "";
 			}
-			bool isHttps = (location.length() > 8 && location.substr(0, 8) == "https://");
-			return (isHttps ? HttpsRequest (location) : YggdrasilRequest (location));
-		}
-
-		if (code != 200) {
-			LogPrint(eLogError, "Reseed: Failed to reseed from ", uri, ", http code ", code);
-			return "";
 		}
 
 		LogPrint(eLogDebug, "Reseed: Got ", res.body ().length (), " bytes of data from ", uri);
