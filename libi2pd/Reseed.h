@@ -13,8 +13,10 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <boost/asio/io_context.hpp>
 #include "Identity.h"
 #include "Crypto.h"
+#include "HTTP.h"
 
 namespace i2p
 {
@@ -22,6 +24,7 @@ namespace data
 {
 	constexpr int MAX_NUM_RESEED_ATTEMPTS = 10;
 	constexpr int RESEED_CONNECT_TIMEOUT = 5; // in seconds
+	constexpr int RESEED_EXCHANGE_TIMEOUT = 60; // in seconds
 	constexpr int RESEED_WAITING_INTERVAL = 30; // in second
 	constexpr int RESEED_GIVEUP_TIMEOUT = 180; // in seconds
 
@@ -53,7 +56,7 @@ namespace data
 			std::string HttpsRequest (const std::string& address);
 			std::string YggdrasilRequest (const std::string& address);
 			template<typename Stream>
-			std::string ReseedRequest (Stream& s, const std::string& uri);
+			std::string ReseedRequest (boost::asio::io_context& service, Stream& s, const i2p::http::URL& url);
 
 		private:
 
