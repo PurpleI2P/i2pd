@@ -1395,7 +1395,9 @@ namespace torrents
 		if (!conn) return;
 		auto remoteIdentHash = conn->GetRemoteIdentHash ();
 		if (!remoteIdentHash) return;
-		m_Connections.erase (*remoteIdentHash);
+		auto it = m_Connections.find (*remoteIdentHash);
+		if (it != m_Connections.end () && it->second.lock () == conn) // not another connection with this peer
+			m_Connections.erase (it);
 	}
 
 	std::list<std::shared_ptr<PeerConnection> > Torrent::GetConnections ()
