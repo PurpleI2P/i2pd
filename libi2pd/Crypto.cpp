@@ -409,9 +409,10 @@ namespace crypto
 		BN_mod_exp (x, a, x, elgp, ctx);
 		BN_mod_mul (b, b, x, elgp, ctx);
 		uint8_t m[255];
-		bn2buf (b, m, 255);
+		bool res = bn2buf (b, m, 255);
 		BN_CTX_end (ctx);
 		BN_CTX_free (ctx);
+		if (!res) return false; // b doesn't fit in 255 bytes, so it's not a valid padded block
 		uint8_t hash[32];
 		SHA256 (m + 33, 222, hash);
 		if (memcmp (m + 1, hash, 32)) // hash doesn't match, decryption failed
