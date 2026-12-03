@@ -782,7 +782,7 @@ namespace data
 		bool follow; i2p::config::GetOption("reseed.followredirect", follow);
 		boost::system::error_code ecode;
 		auto uri = url.to_string ();
-		boost::beast::http::request<boost::beast::http::empty_body> req (boost::beast::http::verb::get, uri, 10); // HTTP 1.0
+		boost::beast::http::request<boost::beast::http::empty_body> req (boost::beast::http::verb::get, uri, 11); // HTTP 1.1
 		req.set (boost::beast::http::field::host, url.ipv6 ? "[" + url.host + "]" : url.host);
 		req.set (boost::beast::http::field::user_agent, "Wget/1.11.4");
 		boost::beast::http::async_write (s, req, [&ecode](const boost::system::error_code& ec, size_t) { ecode = ec; });
