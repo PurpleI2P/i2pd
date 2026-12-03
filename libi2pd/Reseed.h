@@ -27,6 +27,7 @@ namespace data
 	constexpr int RESEED_EXCHANGE_TIMEOUT = 60; // in seconds
 	constexpr int RESEED_WAITING_INTERVAL = 30; // in second
 	constexpr int RESEED_GIVEUP_TIMEOUT = 180; // in seconds
+	constexpr int RESEED_MAX_NUM_REDIRECTS = 5;
 
 	class Reseeder
 	{
@@ -53,10 +54,10 @@ namespace data
 
 			bool FindZipDataDescriptor (std::istream& s);
 
-			std::string HttpsRequest (const std::string& address);
-			std::string YggdrasilRequest (const std::string& address);
+			std::string HttpsRequest (const std::string& address, int numRedirects = 0);
+			std::string YggdrasilRequest (const std::string& address, int numRedirects = 0);
 			template<typename Stream>
-			std::string ReseedRequest (boost::asio::io_context& service, Stream& s, const i2p::http::URL& url);
+			std::string ReseedRequest (boost::asio::io_context& service, Stream& s, const i2p::http::URL& url, int numRedirects = 0);
 
 		private:
 
