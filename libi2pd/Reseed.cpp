@@ -620,7 +620,7 @@ namespace data
 		service.run ();
 	}
 
-	std::string Reseeder::HttpsRequest (const std::string& address)
+	std::string Reseeder::HttpsRequest (const std::string& address, int numRedirects)
 	{
 		i2p::http::URL proxyUrl;
 		std::string proxy; i2p::config::GetOption("reseed.proxy", proxy);
@@ -766,7 +766,7 @@ namespace data
 			if (!ecode)
 			{
 				LogPrint (eLogDebug, "Reseed: Connected to ", url.host, ":", url.port);
-				return ReseedRequest (service, s, url);
+				return ReseedRequest (service, s, url, numRedirects);
 			}
 			else
 				LogPrint (eLogError, "Reseed: SSL handshake failed: ", ecode.message ());
@@ -777,7 +777,7 @@ namespace data
 	}
 
 	template<typename Stream>
-	std::string Reseeder::ReseedRequest (boost::asio::io_context& service, Stream& s, const i2p::http::URL& url)
+	std::string Reseeder::ReseedRequest (boost::asio::io_context& service, Stream& s, const i2p::http::URL& url, int numRedirects)
 	{
 		bool follow; i2p::config::GetOption("reseed.followredirect", follow);
 		boost::system::error_code ecode;
@@ -815,8 +815,13 @@ namespace data
 					LogPrint(eLogWarning, "Reseed: Broken redirect from ", uri);
 					return "";
 				}
+				if (numRedirects >= RESEED_MAX_NUM_REDIRECTS)
+				{
+					LogPrint(eLogError, "Reseed: Too many redirects from ", uri);
+					return "";
+				}
 				bool isHttps = location.starts_with ("https://");
-				return (isHttps ? HttpsRequest (location) : YggdrasilRequest (location));
+				return (isHttps ? HttpsRequest (location, numRedirects + 1) : YggdrasilRequest (location, numRedirects + 1));
 			}
 			else
 			{
@@ -829,7 +834,7 @@ namespace data
 		return std::move (res.body ());
 	}
 
-	std::string Reseeder::YggdrasilRequest (const std::string& address)
+	std::string Reseeder::YggdrasilRequest (const std::string& address, int numRedirects)
 	{
 		i2p::http::URL url;
 		if (!url.parse(address))
@@ -875,7 +880,7 @@ namespace data
 		{
 			LogPrint (eLogDebug, "Reseed: Yggdrasil: Connected to ", url.host, ":", url.port);
 			s.expires_after (std::chrono::seconds (RESEED_EXCHANGE_TIMEOUT));
-			return ReseedRequest (service, s, url);
+			return ReseedRequest (service, s, url, numRedirects);
 		}
 		else
 			LogPrint (eLogError, "Reseed: Yggdrasil: Couldn't connect to ", url.host, ": ", ecode.message ());
