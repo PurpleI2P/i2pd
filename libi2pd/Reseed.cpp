@@ -809,7 +809,7 @@ namespace data
 			{
 				LogPrint(eLogDebug, "Reseed: Received redirect from ", uri);
 
-				const auto& location = res[boost::beast::http::field::location];
+				std::string location = res[boost::beast::http::field::location];
 				if (location.empty ())
 				{
 					LogPrint(eLogWarning, "Reseed: Broken redirect from ", uri);
