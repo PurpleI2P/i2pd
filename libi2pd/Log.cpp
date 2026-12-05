@@ -199,10 +199,24 @@ namespace log
 		Reopen ();
 		while (m_IsRunning)
 		{
-			std::shared_ptr<LogMsg> msg;
-			while ((msg = m_Queue.Get ()))
-				Process (msg);
-			if (m_LogStream) m_LogStream->flush();
+			auto s = m_Queue.GetSize ();
+			if (s > 0)
+			{
+				if (s > 1)
+				{
+					std::list<std::shared_ptr<LogMsg> > msgs;
+					m_Queue.GetWholeQueue (msgs);
+					for (auto& it: msgs)
+						Process (it);
+				}
+				else
+				{
+					std::shared_ptr<LogMsg> msg;
+					while ((msg = m_Queue.Get ()))
+						Process (msg);
+				}
+				if (m_LogStream) m_LogStream->flush();
+			}
 			if (m_IsRunning)
 				m_Queue.Wait ();
 		}
