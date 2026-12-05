@@ -467,7 +467,9 @@ namespace client
 		const boost::asio::ip::tcp::endpoint& target, const std::string& host, const std::string& XI2P,
 	    std::shared_ptr<boost::asio::ssl::context> sslCtx):
 		I2PTunnelConnection (owner, stream, target, sslCtx), m_Host (host), m_XI2P (XI2P),
-		m_HeaderSent (false), m_ResponseHeaderSent (false), m_NumHeaders (0)
+		m_HeaderSent (false), m_ResponseHeaderSent (false),
+		m_IsUpgradeRequested (false), m_IsUpgraded (false),
+		m_IsStreamReceiveStalled (false), m_IsPendingDataSent (false), m_NumHeaders (0)
 	{
 		if (sslCtx)
 			SSL_set_tlsext_host_name(GetSSL ()->native_handle(), host.c_str ());
@@ -476,7 +478,21 @@ namespace client
 	void I2PServerTunnelConnectionHTTP::Write (const uint8_t * buf, size_t len)
 	{
 		if (m_HeaderSent)
+		{
+			if (m_IsUpgradeRequested && !m_IsPendingDataSent)
+			{
+				// hold until 101, might be a next request without X-I2P headers
+				m_PendingData.append ((const char *)buf, len);
+				if (m_IsUpgraded)
+					SendPendingData ();
+				else
+					m_IsStreamReceiveStalled = true;
+				return;
+			}
+			if (!m_PendingData.empty ())
+				std::string ().swap (m_PendingData); // written already
 			I2PTunnelConnection::Write (buf, len);
+		}
 		else
 		{
 			m_InHeader.clear ();
@@ -520,7 +536,10 @@ namespace client
 						{
 							auto x = line.find("pgrade");
 							if (x != std::string::npos && x && std::tolower(line[x - 1]) == 'u') // upgrade or Upgrade
+							{
 								m_OutHeader << line << "\n";
+								m_IsUpgradeRequested = true;
+							}
 							else
 								m_OutHeader << "Connection: close\r\n";
 							connection = true;
@@ -554,7 +573,10 @@ namespace client
 				// end of header
 				m_OutHeader << "\r\n";
 
-				m_OutHeader << m_InHeader.view ().substr (m_InHeader.tellg ()); // data right after header
+				if (m_IsUpgradeRequested)
+					m_PendingData = m_InHeader.view ().substr (m_InHeader.tellg ());
+				else
+					m_OutHeader << m_InHeader.view ().substr (m_InHeader.tellg ()); // data right after header
 				m_InHeader.str ("");
 				m_HeaderSent = true;
 				I2PTunnelConnection::Write ((const uint8_t *)m_OutHeader.view ().data (), m_OutHeader.view ().size ());
@@ -567,6 +589,15 @@ namespace client
 				Terminate ();
 			}
 		}
+	}
+
+	void I2PServerTunnelConnectionHTTP::SendPendingData ()
+	{
+		m_IsPendingDataSent = true;
+		if (!m_PendingData.empty ())
+			I2PTunnelConnection::Write ((const uint8_t *)m_PendingData.data (), m_PendingData.size ());
+		else
+			StreamReceive ();
 	}
 
 	void I2PServerTunnelConnectionHTTP::WriteToStream (const uint8_t * buf, size_t len)
@@ -615,12 +646,27 @@ namespace client
 
 			if (endOfHeader)
 			{
+				if (m_IsUpgradeRequested)
+				{
+					auto status = m_OutHeader.view ();
+					auto sp = status.find (' ');
+					if (sp != std::string_view::npos && status.substr (sp + 1, 3) == "101" &&
+						sp + 4 < status.size () && (status[sp + 4] == ' ' || status[sp + 4] == '\r'))
+						m_IsUpgraded = true;
+					else
+						LogPrint (eLogWarning, "I2PTunnel: HTTP upgrade was not accepted, further client data is dropped");
+				}
 				m_OutHeader << "\r\n"; // end of header
 				m_OutHeader << m_InHeader.view ().substr (m_InHeader.tellg ()); // data right after header
 				m_InHeader.str ("");
 				m_ResponseHeaderSent = true;
 				I2PTunnelConnection::WriteToStream ((const uint8_t *)m_OutHeader.view ().data (), m_OutHeader.view ().size ());
 				m_OutHeader.str ("");
+				if (m_IsUpgraded && m_IsStreamReceiveStalled)
+				{
+					m_IsStreamReceiveStalled = false;
+					SendPendingData ();
+				}
 			}
 			else
 				Receive ();

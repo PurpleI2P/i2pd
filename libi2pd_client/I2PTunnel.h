@@ -125,9 +125,16 @@ namespace client
 
 		private:
 
+			void SendPendingData ();
+
+		private:
+
 			std::string m_Host, m_XI2P;
 			std::stringstream m_InHeader, m_OutHeader;
 			bool m_HeaderSent, m_ResponseHeaderSent;
+			bool m_IsUpgradeRequested, m_IsUpgraded;
+			bool m_IsStreamReceiveStalled, m_IsPendingDataSent;
+			std::string m_PendingData; // held until 101
 			int m_NumHeaders;
 	};
 
