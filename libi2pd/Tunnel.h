@@ -42,7 +42,9 @@ namespace tunnel
 	const int TUNNEL_RECREATION_THRESHOLD = 90; // 1.5 minutes
 	const int TUNNEL_CREATION_TIMEOUT = 30; // 30 seconds
 	const int STANDARD_NUM_RECORDS = 4; // in VariableTunnelBuild message
+	const int MEDIUM_NUM_RECORDS = 5; // provides cover for 4-hop tunnels
 	const int MAX_NUM_RECORDS = 8;
+	const int NUM_RECORDS_COVER_RATE = 16; // 1 out of this many short builds adds a 5th cover record
 	const int UNKNOWN_LATENCY = -1;
 	const int HIGH_LATENCY_PER_HOP = 250000; // in microseconds
 	const int MAX_TUNNEL_MSGS_BATCH_SIZE = 100; // handle messages without interrupt

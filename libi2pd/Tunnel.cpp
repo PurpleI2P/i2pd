@@ -50,8 +50,15 @@ namespace tunnel
 			m_Config->CreatePhonyHop ();
 			numHops++;
 		}
-		int numRecords = numHops <= STANDARD_NUM_RECORDS ? STANDARD_NUM_RECORDS : MAX_NUM_RECORDS;
-		auto msg = numRecords <= STANDARD_NUM_RECORDS ? NewI2NPShortMessage () : NewI2NPMessage ();
+		int numRecords;
+		if (numHops <= STANDARD_NUM_RECORDS)
+			// periodically send a 5th record so 4-hop inbound builds, which need 5, blend in
+			numRecords = (tunnels.GetRng ()() % NUM_RECORDS_COVER_RATE) ? STANDARD_NUM_RECORDS : MEDIUM_NUM_RECORDS;
+		else if (numHops <= MEDIUM_NUM_RECORDS)
+			numRecords = MEDIUM_NUM_RECORDS;
+		else
+			numRecords = MAX_NUM_RECORDS;
+		auto msg = numRecords <= MEDIUM_NUM_RECORDS ? NewI2NPShortMessage () : NewI2NPMessage ();
 		*msg->GetPayload () = numRecords;
 		msg->len += numRecords*SHORT_TUNNEL_BUILD_RECORD_SIZE + 1;
 		// shuffle records
