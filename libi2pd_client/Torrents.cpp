@@ -2427,13 +2427,16 @@ namespace torrents
 				{
 					if (m_IncomingRequestsQueue.size () + m_NumPieces < MAX_INCOMING_REQUESTS_QUEUE_SIZE)
 						m_IncomingRequestsQueue.emplace_back (index, offset, length);
-					else if (m_IsFast)
-						SendRejectRequestMsg (index, offset, length);
-					else if (!m_IsRemoteChoked)
+					else
 					{
-						LogPrint (eLogDebug, "Torrents: Choke");
-						m_IsRemoteChoked = true;
-						SendChokeMsg ();
+						if (m_IsFast)
+							SendRejectRequestMsg (index, offset, length);
+						if (!m_IsRemoteChoked)
+						{
+							LogPrint (eLogDebug, "Torrents: Choke");
+							m_IsRemoteChoked = true;
+							SendChokeMsg ();
+						}
 					}
 				}
 				else if (!SendRequestedBlock ({index, offset, length})) // block was not sent
