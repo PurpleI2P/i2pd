@@ -2172,7 +2172,7 @@ namespace transport
 				}
 			}
 			else
-				LogPrint (eLogWarning, "SSU2: Unexpected our external address ", ep, " received from ", m_RemoteEndpoint);
+				LogPrint (eLogInfo, "SSU2: Unexpected our external address ", ep, " received from ", m_RemoteEndpoint);
 		}
 	}
 
@@ -2205,6 +2205,21 @@ namespace transport
 		}
 		else
 		{
+			if (m_IncompleteMessages.size () > SSU2_MAX_NUM_INCOMPLETE_MESSAGES)
+			{
+				auto ts = i2p::util::GetSecondsSinceEpoch ();
+				auto numEvicted = std::erase_if (m_IncompleteMessages, [ts](const auto& it)->bool
+				{
+					return ts > it.second->lastFragmentInsertTime + SSU2_INCOMPLETE_MESSAGES_EVICTION_TIMEOUT;
+				});
+				if (!numEvicted)
+				{
+					LogPrint (eLogWarning, "SSU2: Can't insert new incomplete message. Dropped");
+					return;
+				}
+				else
+					LogPrint (eLogWarning, "SSU2: ", numEvicted, "incomplete message have been evicted");
+			}
 			m = m_Server.GetIncompleteMessagesPool ().AcquireShared ();
 			m_IncompleteMessages.emplace (msgID, m);
 		}
