@@ -50,11 +50,15 @@ namespace tunnel
 			m_Config->CreatePhonyHop ();
 			numHops++;
 		}
+		// record count follows the creator-inclusive hop count (hops + 1) in both directions, so
+		// the message size doesn't reveal the tunnel direction; inbound already counts the creator
+		// as the phony record
+		int recordClass = insertPhonyRecord ? numHops : numHops + 1;
 		int numRecords;
-		if (numHops <= STANDARD_NUM_RECORDS)
-			// periodically send a 5th record so 4-hop inbound builds, which need 5, blend in
+		if (recordClass <= STANDARD_NUM_RECORDS)
+			// 1 in NUM_RECORDS_COVER_RATE short builds carries a 5th record as cover for 4-hop tunnels
 			numRecords = (tunnels.GetRng ()() % NUM_RECORDS_COVER_RATE) ? STANDARD_NUM_RECORDS : MEDIUM_NUM_RECORDS;
-		else if (numHops <= MEDIUM_NUM_RECORDS)
+		else if (recordClass <= MEDIUM_NUM_RECORDS)
 			numRecords = MEDIUM_NUM_RECORDS;
 		else
 			numRecords = MAX_NUM_RECORDS;
