@@ -125,6 +125,7 @@ namespace tunnel
 
 		private:
 
+			void ClampVariance ();
 			void TestTunnels (uint64_t ts);
 			void CreateTunnels (uint64_t ts);
 			void CreateInboundTunnel (uint64_t ts);
