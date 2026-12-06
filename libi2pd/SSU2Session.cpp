@@ -2271,6 +2271,7 @@ namespace transport
 				{
 					if (it->second->ConcatOutOfSequenceFragments ())
 					{
+						it->second->msg->FromNTCP2 ();
 						HandleI2NPMsg (std::move (it->second->msg));
 						m_IncompleteMessages.erase (it);
 					}
