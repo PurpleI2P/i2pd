@@ -1,6 +1,7 @@
 #!/sbin/openrc-run
 
 : "${I2PD_LOGFILE:=/var/log/i2pd.log}"
+: "${I2PD_LOGLEVEL:=warn}"
 
 name="I2P Daemon"
 description="C++ daemon for accessing the I2P network"
@@ -24,6 +25,7 @@ command_args="--service --log=file \
 	--conf=$mainconf \
 	--tunconf=$tunconf \
 	--tunnelsdir=$tundir \
+	--loglevel=${I2PD_LOGLEVEL} \
 	$DAEMON_OPTS \
 "
 

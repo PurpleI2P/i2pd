@@ -6,6 +6,9 @@
 # Location of the i2pd log file
 #I2PD_LOGFILE=/var/log/i2pd.log
 
+# Minimal level of log messages (debug, info, warn, error, none)
+#I2PD_LOGLEVEL="warn"
+
 # Additional arguments passed to the daemon
 #DAEMON_OPTS="--floodfill"
 
