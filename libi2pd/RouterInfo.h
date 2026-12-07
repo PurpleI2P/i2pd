@@ -318,7 +318,11 @@ namespace data
 
 			std::shared_ptr<RouterProfile> GetProfile () const;
 			void DropProfile () { m_Profile = nullptr; };
+#ifdef __cpp_lib_atomic_shared_ptr
+			bool HasProfile () const { return (bool)(m_Profile.load ()); };
+#else
 			bool HasProfile () const { return (bool)m_Profile; };
+#endif
 
 			bool Update (const uint8_t * buf, size_t len);
 			bool IsNewer (const uint8_t * buf, size_t len) const;
@@ -379,7 +383,11 @@ namespace data
 			char m_BandwidthCap;
 			int m_Version;
 			Congestion m_Congestion;
+#ifdef __cpp_lib_atomic_shared_ptr
+			mutable std::atomic<std::shared_ptr<RouterProfile> > m_Profile;
+#else
 			mutable std::shared_ptr<RouterProfile> m_Profile;
+#endif
 
 		public:
 

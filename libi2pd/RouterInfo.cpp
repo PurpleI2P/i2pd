@@ -1004,11 +1004,19 @@ namespace data
 
 	std::shared_ptr<RouterProfile> RouterInfo::GetProfile () const
 	{
+#ifdef __cpp_lib_atomic_shared_ptr
+		auto profile = m_Profile.load ();
+#else
 		auto profile = m_Profile;
+#endif
 		if (!profile)
 		{
 			profile = GetRouterProfile (GetIdentHash ());
+#ifdef __cpp_lib_atomic_shared_ptr
+			m_Profile.store (profile);
+#else
 			m_Profile = profile;
+#endif
 		}
 		return profile;
 	}
