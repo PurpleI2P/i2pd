@@ -36,3 +36,19 @@ start_pre() {
   checkpath -w -o ${command_user} $logfile
   checkpath -f -o ${command_user} $pidfile
 }
+
+extra_started_commands="reload graceful"
+
+description_reload="Reload tunnels.conf configuration"
+reload() {
+	start-stop-daemon -s HUP -x ${command} -p ${pidfile}
+	eend $? "Reloaded tunnels configuration"
+}
+
+description_graceful="Graceful shutdown, takes 10 minutes"
+graceful() {
+	ebegin "Gracefully stopping i2pd, this takes 10 minutes"
+	mark_service_stopping
+	start-stop-daemon -K -x ${command} -p ${pidfile} -R "SIGINT/620/${retry}"
+	eend $? && mark_service_stopped
+}
