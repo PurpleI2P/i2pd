@@ -11,6 +11,7 @@ command_args="--service --log=file --logfile=$logfile --conf=$mainconf --tunconf
 command_args_background="--daemon --pidfile=${pidfile}"
 command_user="i2pd:adm"
 description="C++ daemon for accessing the I2P network"
+retry="SIGTERM/30/SIGKILL/10"
 required_dirs="/var/lib/i2pd"
 required_files="$mainconf"
 
