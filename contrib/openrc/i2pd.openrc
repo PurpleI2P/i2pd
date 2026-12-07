@@ -1,7 +1,7 @@
 #!/sbin/openrc-run
 
 pidfile="/run/i2pd/i2pd.pid"
-logfile="/var/log/i2pd/i2pd.log"
+logfile="/var/log/i2pd.log"
 mainconf="/etc/i2pd/i2pd.conf"
 tunconf="/etc/i2pd/tunnels.conf"
 tundir="/etc/i2pd/tunnels.conf.d"
