@@ -317,10 +317,11 @@ namespace data
 			static bool SaveToFile (const std::filesystem::path& fullPath, std::shared_ptr<Buffer> buf);
 
 			std::shared_ptr<RouterProfile> GetProfile () const;
-			void DropProfile () { m_Profile = nullptr; };
 #ifdef __cpp_lib_atomic_shared_ptr
+			void DropProfile () { m_Profile.store (nullptr); };
 			bool HasProfile () const { return (bool)(m_Profile.load ()); };
 #else
+			void DropProfile () { m_Profile = nullptr; };
 			bool HasProfile () const { return (bool)m_Profile; };
 #endif
 
