@@ -52,8 +52,8 @@ namespace tunnel
 		}
 		// record count follows the creator-inclusive hop count (hops + 1) in both directions, so
 		// the message size doesn't reveal the tunnel direction; inbound already counts the creator
-		// as the phony record. the choice is kept in the config so a tunnel recreated over the same
-		// path sends the same count and the random cover doesn't vary across rebuilds
+		// as the phony record. a recreated tunnel over the same path carries the previous count in
+		// its config so the random cover doesn't vary across rebuilds
 		int numRecords = m_Config->GetNumRecords ();
 		if (!numRecords)
 		{
@@ -65,8 +65,8 @@ namespace tunnel
 				numRecords = MEDIUM_NUM_RECORDS;
 			else
 				numRecords = MAX_NUM_RECORDS;
-			m_Config->SetNumRecords (numRecords);
 		}
+		m_NumRecords = numRecords; // keep in the tunnel; m_Config is freed after the build completes
 		auto msg = numRecords <= MEDIUM_NUM_RECORDS ? NewI2NPShortMessage () : NewI2NPMessage ();
 		*msg->GetPayload () = numRecords;
 		msg->len += numRecords*SHORT_TUNNEL_BUILD_RECORD_SIZE + 1;
