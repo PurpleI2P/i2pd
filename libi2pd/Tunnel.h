@@ -102,6 +102,7 @@ namespace tunnel
 			bool IsRecreated () const { return m_IsRecreated; };
 			void SetRecreated (bool recreated) { m_IsRecreated = recreated; };
 			int GetNumHops () const { return m_Hops.size (); };
+			int GetNumRecords () const { return m_NumRecords; }; // chosen build record count, kept after m_Config is freed
 			virtual bool IsInbound() const = 0;
 			virtual bool Recreate () = 0;
 
@@ -130,6 +131,7 @@ namespace tunnel
 		private:
 
 			std::shared_ptr<TunnelConfig> m_Config;
+			int m_NumRecords = 0; // build record count, remembered so a recreated tunnel over the same path reuses it
 			std::vector<TunnelHop> m_Hops;
 			std::shared_ptr<TunnelPool> m_Pool; // pool, tunnel belongs to, or null
 			std::atomic<TunnelState> m_State;
