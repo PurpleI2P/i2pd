@@ -33,6 +33,6 @@ start_pre() {
 
   checkpath -d -m 0755 -o ${command_user} /var/log/i2pd
   checkpath -d -m 0755 -o ${command_user} /run/i2pd
-  checkpath -f -o ${command_user} $logfile
+  checkpath -w -o ${command_user} $logfile
   checkpath -f -o ${command_user} $pidfile
 }
