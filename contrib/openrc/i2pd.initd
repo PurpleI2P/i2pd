@@ -14,7 +14,7 @@ tunconf="/etc/i2pd/tunnels.conf"
 tundir="/etc/i2pd/tunnels.conf.d"
 
 command_args_background="--daemon --pidfile=${pidfile}"
-command_user="${I2PD_USER:=i2pd}:${I2PD_GROUP:=adm}"
+command_user="${I2PD_USER:=i2pd}:${I2PD_GROUP:=i2pd}"
 retry="SIGTERM/30/SIGKILL/10"
 required_dirs="/var/lib/i2pd"
 required_files="$mainconf"
