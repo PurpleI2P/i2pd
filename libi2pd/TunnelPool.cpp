@@ -793,7 +793,10 @@ namespace tunnel
 		{
 			auto peers = tunnel->GetPeers();
 			if (peers.size ()&& ValidatePeers (peers))
+			{
 				config = std::make_shared<TunnelConfig>(tunnel->GetPeers (), tunnel->GetFarEndTransports ());
+				config->SetNumRecords (tunnel->GetTunnelConfig ()->GetNumRecords ()); // keep the same record count over the same path
+			}
 		}
 		if (!m_NumInboundHops || config)
 		{
@@ -860,8 +863,11 @@ namespace tunnel
 			{
 				auto peers = tunnel->GetPeers();
 				if (peers.size () && ValidatePeers (peers))
+				{
 					config = std::make_shared<TunnelConfig>(peers, inboundTunnel->GetNextTunnelID (),
 						inboundTunnel->GetNextIdentHash (), tunnel->GetFarEndTransports ());
+					config->SetNumRecords (tunnel->GetTunnelConfig ()->GetNumRecords ()); // keep the same record count over the same path
+				}
 			}
 			if (!m_NumOutboundHops || config)
 			{
