@@ -1,19 +1,33 @@
 #!/sbin/openrc-run
 
+: "${I2PD_LOGFILE:=/var/log/i2pd.log}"
+: "${I2PD_LOGLEVEL:=warn}"
+
+name="I2P Daemon"
+description="C++ daemon for accessing the I2P network"
+
+command="/usr/bin/i2pd"
 pidfile="/run/i2pd/i2pd.pid"
-logfile="/var/log/i2pd/i2pd.log"
+
 mainconf="/etc/i2pd/i2pd.conf"
 tunconf="/etc/i2pd/tunnels.conf"
 tundir="/etc/i2pd/tunnels.conf.d"
 
-command="/usr/bin/i2pd"
-command_args="--service --log=file --logfile=$logfile --conf=$mainconf --tunconf=$tunconf --tunnelsdir=$tundir $DAEMON_OPTS"
 command_args_background="--daemon --pidfile=${pidfile}"
-command_user="i2pd:adm"
-description="C++ daemon for accessing the I2P network"
+command_user="${I2PD_USER:=i2pd}:${I2PD_GROUP:=i2pd}"
 retry="SIGTERM/30/SIGKILL/10"
 required_dirs="/var/lib/i2pd"
 required_files="$mainconf"
+
+
+command_args="--service --log=file \
+	--logfile=${I2PD_LOGFILE} \
+	--conf=$mainconf \
+	--tunconf=$tunconf \
+	--tunnelsdir=$tundir \
+	--loglevel=${I2PD_LOGLEVEL} \
+	${I2PD_ARGS} \
+"
 
 depend() {
   need mountall
