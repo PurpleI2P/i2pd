@@ -290,15 +290,31 @@ namespace crypto
 
 	void ECDSASigner::Sign (const uint8_t * buf, int len, uint8_t * signature) const
 	{
+		memset (signature, 0, m_KeyLen);
 		std::vector<uint8_t> sign(m_KeyLen + 8);
 		size_t l = sign.size ();
 		EVP_MD_CTX * ctx = EVP_MD_CTX_create ();
-		EVP_DigestSignInit (ctx, NULL, m_Hash, NULL, m_PrivateKey);
-		EVP_DigestSign (ctx, sign.data(), &l, buf, len);
+		if (!ctx)
+		{
+			LogPrint (eLogError, "ECDSA can't create MD context");
+			return;
+		}
+		bool isSigned = EVP_DigestSignInit (ctx, NULL, m_Hash, NULL, m_PrivateKey) > 0 &&
+			EVP_DigestSign (ctx, sign.data(), &l, buf, len) > 0;
 		EVP_MD_CTX_destroy (ctx);
+		if (!isSigned)
+		{
+			LogPrint (eLogError, "ECDSA signing failed");
+			return;
+		}
 		// decode r and s
 		const uint8_t * s1 = sign.data ();
 		ECDSA_SIG * sig = d2i_ECDSA_SIG (NULL, &s1, l);
+		if (!sig)
+		{
+			LogPrint (eLogError, "ECDSA can't decode signature");
+			return;
+		}
 		const BIGNUM * r, * s;
 		ECDSA_SIG_get0 (sig, &r, &s);
 		bn2buf (r, signature, m_KeyLen/2);
