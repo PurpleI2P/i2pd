@@ -86,6 +86,13 @@ namespace crypto
 		BN_CTX_start (ctx);
 		BIGNUM * q = BN_CTX_get (ctx);
 		EC_GROUP_get_order(m_Group, q, ctx);
+		if (BN_is_zero (r) || BN_is_zero (s) || BN_cmp (r, q) >= 0 || BN_cmp (s, q) >= 0)
+		{
+			// GOST R 34.10 requires 0 < r,s < q, otherwise a zero signature verifies for any message
+			BN_CTX_end (ctx);
+			BN_CTX_free (ctx);
+			return false;
+		}
 		BIGNUM * h = BN_CTX_get (ctx);
 		BN_mod (h, digest, q, ctx); // h = digest % q
 		BN_mod_inverse (h, h, q, ctx); // 1/h mod q
