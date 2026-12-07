@@ -26,7 +26,7 @@ command_args="--service --log=file \
 	--tunconf=$tunconf \
 	--tunnelsdir=$tundir \
 	--loglevel=${I2PD_LOGLEVEL} \
-	$DAEMON_OPTS \
+	${I2PD_ARGS} \
 "
 
 depend() {

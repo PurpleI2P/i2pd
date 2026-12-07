@@ -10,7 +10,7 @@
 #I2PD_LOGLEVEL="warn"
 
 # Additional arguments passed to the daemon
-#DAEMON_OPTS="--floodfill"
+#I2PD_ARGS="--floodfill"
 
 # Max number of open files (ex. for floodfill)
 #rc_ulimit="-n 4096"
