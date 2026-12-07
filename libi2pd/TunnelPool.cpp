@@ -875,8 +875,10 @@ namespace tunnel
 				if (newTunnel)
 				{
 					newTunnel->SetTunnelPool (shared_from_this ());
-					if (tunnel->IsEstablished ()) // zero hops
-						TunnelCreated (tunnel);
+					if (newTunnel->IsEstablished ()) // zero hops
+						TunnelCreated (newTunnel);
+					else
+						newTunnel->SetRecreated (true);
 				}
 			}
 		}
