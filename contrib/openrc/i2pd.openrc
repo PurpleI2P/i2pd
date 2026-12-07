@@ -1,5 +1,8 @@
 #!/sbin/openrc-run
 
+name="I2P Daemon"
+description="C++ daemon for accessing the I2P network"
+
 pidfile="/run/i2pd/i2pd.pid"
 logfile="/var/log/i2pd.log"
 mainconf="/etc/i2pd/i2pd.conf"
@@ -10,7 +13,6 @@ command="/usr/bin/i2pd"
 command_args="--service --log=file --logfile=$logfile --conf=$mainconf --tunconf=$tunconf --tunnelsdir=$tundir $DAEMON_OPTS"
 command_args_background="--daemon --pidfile=${pidfile}"
 command_user="i2pd:adm"
-description="C++ daemon for accessing the I2P network"
 retry="SIGTERM/30/SIGKILL/10"
 required_dirs="/var/lib/i2pd"
 required_files="$mainconf"
