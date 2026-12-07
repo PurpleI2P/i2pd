@@ -163,6 +163,9 @@ namespace tunnel
 
 			size_t GetRecordSize () const { return SHORT_TUNNEL_BUILD_RECORD_SIZE; };
 
+			int GetNumRecords () const { return m_NumRecords; };
+			void SetNumRecords (int numRecords) { m_NumRecords = numRecords; };
+
 			void CreatePhonyHop ();
 			void DeletePhonyHop ();
 
@@ -182,6 +185,7 @@ namespace tunnel
 
 			TunnelHopConfig * m_FirstHop = nullptr, * m_LastHop = nullptr;
 			i2p::data::RouterInfo::CompatibleTransports m_FarEndTransports;
+			int m_NumRecords = 0; // 0 until chosen; kept so a recreated tunnel over the same path keeps the same record count
 	};
 
 	class ZeroHopsTunnelConfig: public TunnelConfig
