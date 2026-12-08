@@ -172,7 +172,8 @@ namespace transport
 		if (localAddress.is_v4 ())
 		{
 			m_AddressV4 = localAddress;
-			uint16_t mtu; i2p::config::GetOption ("ssu2.mtu4", mtu);
+			uint16_t ssuMtu; i2p::config::GetOption ("ssu2.mtu4", ssuMtu);
+			int mtu = ssuMtu; // GetMTU returns int, don't narrow it to uint16_t
 			if (!mtu) mtu = i2p::util::net::GetMTU (localAddress);
 			if (mtu < (int)SSU2_MIN_PACKET_SIZE) mtu = SSU2_MIN_PACKET_SIZE;
 			if (mtu > (int)SSU2_MAX_PACKET_SIZE) mtu = SSU2_MAX_PACKET_SIZE;
@@ -181,7 +182,8 @@ namespace transport
 		else if (localAddress.is_v6 ())
 		{
 			m_AddressV6 = localAddress;
-			uint16_t mtu; i2p::config::GetOption ("ssu2.mtu6", mtu);
+			uint16_t ssuMtu; i2p::config::GetOption ("ssu2.mtu6", ssuMtu);
+			int mtu = ssuMtu; // GetMTU returns int, don't narrow it to uint16_t
 			if (!mtu)
 			{
 				int maxMTU = i2p::util::net::GetMaxMTU (localAddress.to_v6 ());
