@@ -638,12 +638,8 @@ namespace i2p
 
 	void RouterContext::ClearSSU2Introducers (bool v4)
 	{
-		auto addr = m_RouterInfo.GetSSU2Address (v4);
-		if (addr && !addr->ssu->introducers.empty ())
-		{
-			addr->ssu->introducers.clear ();
+		if (m_RouterInfo.ClearSSU2Introducers (v4))
 			UpdateRouterInfo ();
-		}
 	}
 
 	void RouterContext::SetFloodfill (bool floodfill)

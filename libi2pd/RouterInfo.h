@@ -160,6 +160,17 @@ namespace data
 				bool published = false;
 				std::unique_ptr<SSUExt> ssu; // not null for SSU
 
+				Address () = default;
+				Address (const Address& other) { *this = other; };
+				Address& operator= (const Address& other)
+				{
+					transportStyle = other.transportStyle; host = other.host;
+					s = other.s; i = other.i; v = other.v; port = other.port;
+					date = other.date; caps = other.caps; published = other.published;
+					ssu = other.ssu ? std::make_unique<SSUExt> (*other.ssu) : nullptr;
+					return *this;
+				}
+
 				bool IsCompatible (const boost::asio::ip::address& other) const
 				{
 					return (IsV4 () && other.is_v4 ()) ||
@@ -347,6 +358,7 @@ namespace data
 			void RefreshTimestamp ();
 			CompatibleTransports GetReachableTransports () const { return m_ReachableTransports; };
 			void SetReachableTransports (CompatibleTransports transports) { m_ReachableTransports = transports; };
+			void SetAddresses (const AddressesPtr& addresses); // atomic replace, readers keep their snapshot
 			void SetCongestion (Congestion c) { m_Congestion = c; };
 
 		private:
@@ -413,6 +425,7 @@ namespace data
 			bool AddSSU2Introducer (const Introducer& introducer, bool v4);
 			bool RemoveSSU2Introducer (const IdentHash& h, bool v4);
 			bool UpdateSSU2Introducer (const IdentHash& h, bool v4, uint32_t iTag, uint32_t iExp);
+			bool ClearSSU2Introducers (bool v4);
 
 		private:
 
