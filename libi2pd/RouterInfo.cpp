@@ -423,11 +423,7 @@ namespace data
 		}
 		m_ReachableTransports |= m_PublishedTransports;
 		// update addresses
-#ifdef __cpp_lib_atomic_shared_ptr
-		m_Addresses = addresses;
-#else
-		boost::atomic_store (&m_Addresses, addresses);
-#endif
+		SetAddresses (addresses);
 		// read peers
 		if (offset + 1 > len) return false;
 		uint8_t numPeers = buf[offset]; offset++; // num peers
@@ -961,6 +957,15 @@ namespace data
 		return m_Addresses;
 #else
 		return boost::atomic_load (&m_Addresses);
+#endif
+	}
+
+	void RouterInfo::SetAddresses (const AddressesPtr& addresses)
+	{
+#ifdef __cpp_lib_atomic_shared_ptr
+		m_Addresses = addresses;
+#else
+		boost::atomic_store (&m_Addresses, addresses);
 #endif
 	}
 
@@ -1562,53 +1567,80 @@ namespace data
 	{
 		auto addresses = GetAddresses ();
 		if (!addresses) return false;
-		auto addr = (*addresses)[v4 ? eSSU2V4Idx : eSSU2V6Idx];
-		if (addr)
-		{
-			for (auto& intro: addr->ssu->introducers)
-				if (intro.iTag == introducer.iTag) return false; // already presented
-			addr->ssu->introducers.push_back (introducer);
-			SetReachableTransports (GetReachableTransports () | ((addr->IsV4 () ? eSSU2V4 : eSSU2V6)));
-			return true;
-		}
-		return false;
+		int idx = v4 ? eSSU2V4Idx : eSSU2V6Idx;
+		auto addr = (*addresses)[idx];
+		if (!addr || !addr->ssu) return false;
+		for (const auto& intro: addr->ssu->introducers)
+			if (intro.iTag == introducer.iTag) return false; // already presented
+		// copy-on-write: publish a new address, don't mutate the one readers may be serializing
+		auto newAddresses = NewAddresses ();
+		*newAddresses = *addresses;
+		auto newAddr = std::make_shared<Address> (*addr);
+		newAddr->ssu->introducers.push_back (introducer);
+		(*newAddresses)[idx] = newAddr;
+		SetAddresses (newAddresses);
+		SetReachableTransports (GetReachableTransports () | ((addr->IsV4 () ? eSSU2V4 : eSSU2V6)));
+		return true;
 	}
 
 	bool LocalRouterInfo::RemoveSSU2Introducer (const IdentHash& h, bool v4)
 	{
 		auto addresses = GetAddresses ();
 		if (!addresses) return false;
-		auto addr = (*addresses)[v4 ? eSSU2V4Idx : eSSU2V6Idx];
-		if (addr)
-		{
-			for (auto it = addr->ssu->introducers.begin (); it != addr->ssu->introducers.end (); ++it)
-				if (h == it->iH)
-				{
-					addr->ssu->introducers.erase (it);
-					if (addr->ssu->introducers.empty ())
-						SetReachableTransports (GetReachableTransports () & ~(addr->IsV4 () ? eSSU2V4 : eSSU2V6));
-					return true;
-				}
-		}
-		return false;
+		int idx = v4 ? eSSU2V4Idx : eSSU2V6Idx;
+		auto addr = (*addresses)[idx];
+		if (!addr || !addr->ssu) return false;
+		bool found = false;
+		for (const auto& intro: addr->ssu->introducers)
+			if (h == intro.iH) { found = true; break; }
+		if (!found) return false;
+		auto newAddresses = NewAddresses ();
+		*newAddresses = *addresses;
+		auto newAddr = std::make_shared<Address> (*addr);
+		for (auto it = newAddr->ssu->introducers.begin (); it != newAddr->ssu->introducers.end (); ++it)
+			if (h == it->iH) { newAddr->ssu->introducers.erase (it); break; }
+		if (newAddr->ssu->introducers.empty ())
+			SetReachableTransports (GetReachableTransports () & ~(addr->IsV4 () ? eSSU2V4 : eSSU2V6));
+		(*newAddresses)[idx] = newAddr;
+		SetAddresses (newAddresses);
+		return true;
 	}
 
 	bool LocalRouterInfo::UpdateSSU2Introducer (const IdentHash& h, bool v4, uint32_t iTag, uint32_t iExp)
 	{
 		auto addresses = GetAddresses ();
 		if (!addresses) return false;
-		auto addr = (*addresses)[v4 ? eSSU2V4Idx : eSSU2V6Idx];
-		if (addr)
-		{
-			for (auto& it: addr->ssu->introducers)
-				if (h == it.iH)
-				{
-					it.iTag = iTag;
-					it.iExp = iExp;
-					return true;
-				}
-		}
-		return false;
+		int idx = v4 ? eSSU2V4Idx : eSSU2V6Idx;
+		auto addr = (*addresses)[idx];
+		if (!addr || !addr->ssu) return false;
+		bool found = false;
+		for (const auto& intro: addr->ssu->introducers)
+			if (h == intro.iH) { found = true; break; }
+		if (!found) return false;
+		auto newAddresses = NewAddresses ();
+		*newAddresses = *addresses;
+		auto newAddr = std::make_shared<Address> (*addr);
+		for (auto& intro: newAddr->ssu->introducers)
+			if (h == intro.iH) { intro.iTag = iTag; intro.iExp = iExp; break; }
+		(*newAddresses)[idx] = newAddr;
+		SetAddresses (newAddresses);
+		return true;
+	}
+
+	bool LocalRouterInfo::ClearSSU2Introducers (bool v4)
+	{
+		auto addresses = GetAddresses ();
+		if (!addresses) return false;
+		int idx = v4 ? eSSU2V4Idx : eSSU2V6Idx;
+		auto addr = (*addresses)[idx];
+		if (!addr || !addr->ssu || addr->ssu->introducers.empty ()) return false;
+		auto newAddresses = NewAddresses ();
+		*newAddresses = *addresses;
+		auto newAddr = std::make_shared<Address> (*addr);
+		newAddr->ssu->introducers.clear ();
+		(*newAddresses)[idx] = newAddr;
+		SetAddresses (newAddresses);
+		return true;
 	}
 }
 }
