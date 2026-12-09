@@ -75,7 +75,10 @@ namespace data
 			if (offset + m_PublicKey.size () <= l)
 				memcpy (m_PublicKey.data (), addr + offset, m_PublicKey.size ());
 			else
+			{
 				LogPrint (eLogError, "Blinding: Public key in b33 address is too short for signature type ", (int)m_SigType);
+				m_SigType = 0; // invalidate, m_PublicKey is left uninitialized otherwise
+			}
 		}
 		else
 			LogPrint (eLogError, "Blinding: Unknown signature type ", (int)m_SigType, " in b33");

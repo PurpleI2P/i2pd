@@ -335,7 +335,8 @@ namespace client
 	{
 		if (b32.length () <= B33_ADDRESS_THRESHOLD)
 		{
-			if (identHash.FromBase32 (b32) > 0)
+			// require a full hash, a short b32 leaves identHash partially uninitialized
+			if (identHash.FromBase32 (b32) == i2p::data::IdentHash::len)
 				addressType = eAddressIndentHash;
 		}
 		else
