@@ -1780,6 +1780,10 @@ namespace transport
 	void SSU2Session::HandlePayload (const uint8_t * buf, size_t len)
 	{
 		size_t offset = 0;
+		// I2NP and fragment blocks are not valid in handshake messages, reject them in those states
+		bool handshakeState = m_State != eSSU2SessionStateEstablished &&
+			(m_State == eSSU2SessionStateTokenRequestReceived ||
+			m_State == eSSU2SessionStateSessionRequestReceived || m_State == eSSU2SessionStateSessionCreatedReceived);
 		// the block header is three bytes: without all of them the size field below
 		// would be read past the end of the payload
 		while (offset + 3 <= len)
@@ -1810,6 +1814,11 @@ namespace transport
 				case eSSU2BlkI2NPMessage:
 				{
 					LogPrint (eLogDebug, "SSU2: I2NP message");
+					if (handshakeState)
+					{
+						LogPrint (eLogWarning, "SSU2: Unexpected I2NP message block in state ", (int)m_State, ". Ignored");
+						break;
+					}
 					if (size < 9)
 					{
 						LogPrint (eLogWarning, "SSU2: I2NP message block size ", size, " is too short");
@@ -1832,13 +1841,23 @@ namespace transport
 				}
 				case eSSU2BlkFirstFragment:
 					LogPrint (eLogDebug, "SSU2: First fragment");
-					HandleFirstFragment (buf + offset, size);
-					m_IsDataReceived = true;
+					if (handshakeState)
+						LogPrint (eLogWarning, "SSU2: Unexpected First fragment block in state ", (int)m_State, ". Ignored");
+					else
+					{
+						HandleFirstFragment (buf + offset, size);
+						m_IsDataReceived = true;
+					}
 				break;
 				case eSSU2BlkFollowOnFragment:
 					LogPrint (eLogDebug, "SSU2: Follow-on fragment");
-					HandleFollowOnFragment (buf + offset, size);
-					m_IsDataReceived = true;
+					if (handshakeState)
+						LogPrint (eLogWarning, "SSU2: Unexpected Follow-on fragment block in state ", (int)m_State, ". Ignored");
+					else
+					{
+						HandleFollowOnFragment (buf + offset, size);
+						m_IsDataReceived = true;
+					}
 				break;
 				case eSSU2BlkTermination:
 				{
