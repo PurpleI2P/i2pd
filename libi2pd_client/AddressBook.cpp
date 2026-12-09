@@ -470,18 +470,12 @@ namespace client
 
 	std::shared_ptr<const Address> AddressBook::GetAddress (std::string_view address)
 	{
-		auto pos = address.find(".b32.i2p");
-		if (pos != std::string::npos)
+		if (address.ends_with (".b32.i2p"))
 		{
-			auto addr = std::make_shared<const Address>(address.substr (0, pos));
+			auto addr = std::make_shared<const Address>(address.substr (0, address.length () - 8));
 			return addr->IsValid () ? addr : nullptr;
 		}
-		else
-#if __cplusplus >= 202002L // C++20
-		if (address.ends_with (".i2p"))
-#else
-		if (address.find (".i2p") != std::string::npos)
-#endif
+		else if (address.ends_with (".i2p"))
 		{
 			if (!m_IsEnabled) return nullptr;
 			auto addr = FindAddress (address);
