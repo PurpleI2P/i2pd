@@ -296,6 +296,7 @@ namespace client
 
 			bool ResolveSignatureType (std::string_view name, i2p::data::SigningKeyType& type) const;
 
+            boost::asio::ip::tcp::endpoint GetAcceptorEndpoint(boost::system::error_code&) const;
 		private:
 
 			void Accept ();

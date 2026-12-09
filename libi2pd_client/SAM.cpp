@@ -1909,5 +1909,10 @@ namespace client
 		// name has been resolved
 		return true;
 	}
+
+	boost::asio::ip::tcp::endpoint SAMBridge::GetAcceptorEndpoint(boost::system::error_code& ec) const
+	{
+		return m_Acceptor.local_endpoint(ec);
+	}
 }
 }
