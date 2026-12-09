@@ -676,7 +676,7 @@ namespace data
 
 	void RouterInfo::AddNTCP2Address (const uint8_t * staticKey, const uint8_t * iv,int port, uint8_t caps)
 	{
-		auto addr = std::make_shared<Address>();
+		auto addr = netdb.NewRouterInfoAddress ();
 		addr->port = port;
 		addr->transportStyle = eTransportNTCP2;
 		addr->caps = caps;
@@ -684,22 +684,25 @@ namespace data
 		addr->published = false;
 		memcpy (addr->s, staticKey, 32);
 		memcpy (addr->i, iv, 16);
+		auto addresses = NewAddresses ();
+		*addresses = *GetAddresses (); // copy-on-write: publish a new array, don't mutate the shared one
 		if (addr->IsV4 ())
 		{
 			m_SupportedTransports |= eNTCP2V4;
-			(*GetAddresses ())[eNTCP2V4Idx] = addr;
+			(*addresses)[eNTCP2V4Idx] = addr;
 		}
 		if (addr->IsV6 ())
 		{
 			m_SupportedTransports |= eNTCP2V6;
-			(*GetAddresses ())[eNTCP2V6Idx] = addr;
+			(*addresses)[eNTCP2V6Idx] = addr;
 		}
+		SetAddresses (addresses);
 	}
 
 	void RouterInfo::AddNTCP2Address (const uint8_t * staticKey, const uint8_t * iv,
 		const boost::asio::ip::address& host, int port)
 	{
-		auto addr = std::make_shared<Address>();
+		auto addr = netdb.NewRouterInfoAddress ();
 		addr->host = host;
 		addr->port = port;
 		addr->transportStyle = eTransportNTCP2;
@@ -713,7 +716,8 @@ namespace data
 			if (host.is_v4 ()) addr->caps |= eV4;
 			if (host.is_v6 ()) addr->caps |= eV6;
 		}
-		auto addresses = GetAddresses ();
+		auto addresses = NewAddresses ();
+		*addresses = *GetAddresses (); // copy-on-write
 		if (addr->IsV4 ())
 		{
 			m_SupportedTransports |= eNTCP2V4;
@@ -735,29 +739,38 @@ namespace data
 				(*addresses)[eNTCP2V6Idx] = addr;
 			}
 		}
+		SetAddresses (addresses);
 	}
 
 	void RouterInfo::RemoveNTCP2Address (bool v4)
 	{
-		auto addresses = GetAddresses ();
+		auto addresses = NewAddresses ();
+		*addresses = *GetAddresses (); // copy-on-write
 		if (v4)
 		{
 			if ((*addresses)[eNTCP2V6Idx])
+			{
+				(*addresses)[eNTCP2V6Idx] = netdb.NewRouterInfoAddress (*(*addresses)[eNTCP2V6Idx]);
 				(*addresses)[eNTCP2V6Idx]->caps &= ~AddressCaps::eV4;
+			}
 			(*addresses)[eNTCP2V4Idx].reset ();
 		}
 		else
 		{
 			if ((*addresses)[eNTCP2V4Idx])
+			{
+				(*addresses)[eNTCP2V4Idx] = netdb.NewRouterInfoAddress (*(*addresses)[eNTCP2V4Idx]);
 				(*addresses)[eNTCP2V4Idx]->caps &= ~AddressCaps::eV6;
+			}
 			(*addresses)[eNTCP2V6Idx].reset ();
 		}
+		SetAddresses (addresses);
 		UpdateSupportedTransports ();
 	}
 
 	void RouterInfo::AddSSU2Address (const uint8_t * staticKey, const uint8_t * introKey, int port, uint8_t caps)
 	{
-		auto addr = std::make_shared<Address>();
+		auto addr = netdb.NewRouterInfoAddress ();
 		addr->transportStyle = eTransportSSU2;
 		addr->port = port;
 		addr->caps = caps;
@@ -766,7 +779,8 @@ namespace data
 		addr->ssu->mtu = 0;
 		memcpy (addr->s, staticKey, 32);
 		memcpy (addr->i, introKey, 32);
-		auto addresses = GetAddresses ();
+		auto addresses = NewAddresses ();
+		*addresses = *GetAddresses (); // copy-on-write
 		if (addr->IsV4 ())
 		{
 			m_SupportedTransports |= eSSU2V4;
@@ -777,12 +791,13 @@ namespace data
 			m_SupportedTransports |= eSSU2V6;
 			(*addresses)[eSSU2V6Idx] = addr;
 		}
+		SetAddresses (addresses);
 	}
 
 	void RouterInfo::AddSSU2Address (const uint8_t * staticKey, const uint8_t * introKey,
 		const boost::asio::ip::address& host, int port)
 	{
-		auto addr = std::make_shared<Address>();
+		auto addr = netdb.NewRouterInfoAddress ();
 		addr->transportStyle = eTransportSSU2;
 		addr->host = host;
 		addr->port = port;
@@ -800,7 +815,8 @@ namespace data
 			if (host.is_v4 ()) addr->caps |= eV4;
 			if (host.is_v6 ()) addr->caps |= eV6;
 		}
-		auto addresses = GetAddresses ();
+		auto addresses = NewAddresses ();
+		*addresses = *GetAddresses (); // copy-on-write
 		if (addr->IsV4 ())
 		{
 			m_SupportedTransports |= eSSU2V4;
@@ -813,23 +829,32 @@ namespace data
 			m_ReachableTransports |= eSSU2V6;
 			(*addresses)[eSSU2V6Idx] = addr;
 		}
+		SetAddresses (addresses);
 	}
 
 	void RouterInfo::RemoveSSU2Address (bool v4)
 	{
-		auto addresses = GetAddresses ();
+		auto addresses = NewAddresses ();
+		*addresses = *GetAddresses (); // copy-on-write
 		if (v4)
 		{
 			if ((*addresses)[eSSU2V6Idx])
+			{
+				(*addresses)[eSSU2V6Idx] = netdb.NewRouterInfoAddress (*(*addresses)[eSSU2V6Idx]);
 				(*addresses)[eSSU2V6Idx]->caps &= ~AddressCaps::eV4;
+			}
 			(*addresses)[eSSU2V4Idx].reset ();
 		}
 		else
 		{
 			if ((*addresses)[eSSU2V4Idx])
+			{
+				(*addresses)[eSSU2V4Idx] = netdb.NewRouterInfoAddress (*(*addresses)[eSSU2V4Idx]);
 				(*addresses)[eSSU2V4Idx]->caps &= ~AddressCaps::eV6;
+			}
 			(*addresses)[eSSU2V6Idx].reset ();
 		}
+		SetAddresses (addresses);
 		UpdateSupportedTransports ();
 	}
 
@@ -869,19 +894,27 @@ namespace data
 	{
 		if (IsV6 ())
 		{
-			auto addresses = GetAddresses ();
+			auto addresses = NewAddresses ();
+			*addresses = *GetAddresses (); // copy-on-write
 			if ((*addresses)[eNTCP2V6Idx])
 			{
 				if ((*addresses)[eNTCP2V6Idx]->IsV4 () && (*addresses)[eNTCP2V4Idx])
+				{
+					(*addresses)[eNTCP2V4Idx] = netdb.NewRouterInfoAddress (*(*addresses)[eNTCP2V4Idx]);
 					(*addresses)[eNTCP2V4Idx]->caps &= ~AddressCaps::eV6;
+				}
 				(*addresses)[eNTCP2V6Idx].reset ();
 			}
 			if ((*addresses)[eSSU2V6Idx])
 			{
 				if ((*addresses)[eSSU2V6Idx]->IsV4 () && (*addresses)[eSSU2V4Idx])
+				{
+					(*addresses)[eSSU2V4Idx] = netdb.NewRouterInfoAddress (*(*addresses)[eSSU2V4Idx]);
 					(*addresses)[eSSU2V4Idx]->caps &= ~AddressCaps::eV6;
+				}
 				(*addresses)[eSSU2V6Idx].reset ();
 			}
+			SetAddresses (addresses);
 			UpdateSupportedTransports ();
 		}
 	}
@@ -890,19 +923,27 @@ namespace data
 	{
 		if (IsV4 ())
 		{
-			auto addresses = GetAddresses ();
+			auto addresses = NewAddresses ();
+			*addresses = *GetAddresses (); // copy-on-write
 			if ((*addresses)[eNTCP2V4Idx])
 			{
 				if ((*addresses)[eNTCP2V4Idx]->IsV6 () && (*addresses)[eNTCP2V6Idx])
+				{
+					(*addresses)[eNTCP2V6Idx] = netdb.NewRouterInfoAddress (*(*addresses)[eNTCP2V6Idx]);
 					(*addresses)[eNTCP2V6Idx]->caps &= ~AddressCaps::eV4;
+				}
 				(*addresses)[eNTCP2V4Idx].reset ();
 			}
 			if ((*addresses)[eSSU2V4Idx])
 			{
 				if ((*addresses)[eSSU2V4Idx]->IsV6 () && (*addresses)[eSSU2V6Idx])
+				{
+					(*addresses)[eSSU2V6Idx] = netdb.NewRouterInfoAddress (*(*addresses)[eSSU2V6Idx]);
 					(*addresses)[eSSU2V6Idx]->caps &= ~AddressCaps::eV4;
+				}
 				(*addresses)[eSSU2V4Idx].reset ();
 			}
+			SetAddresses (addresses);
 			UpdateSupportedTransports ();
 		}
 	}
@@ -922,7 +963,10 @@ namespace data
 		{
 			m_SupportedTransports &= ~eNTCP2V6Mesh;
 			m_ReachableTransports &= ~eNTCP2V6Mesh;
-			(*GetAddresses ())[eNTCP2V6MeshIdx].reset ();
+			auto addresses = NewAddresses ();
+			*addresses = *GetAddresses (); // copy-on-write
+			(*addresses)[eNTCP2V6MeshIdx].reset ();
+			SetAddresses (addresses);
 		}
 	}
 
@@ -1075,14 +1119,18 @@ namespace data
 
 	void RouterInfo::SetUnreachableAddressesTransportCaps (uint8_t transports)
 	{
-		for (auto& addr: *GetAddresses ())
+		auto addresses = NewAddresses ();
+		*addresses = *GetAddresses (); // copy-on-write
+		for (auto& addr: *addresses)
 		{
 			if (addr && !addr->published)
 			{
+				addr = netdb.NewRouterInfoAddress (*addr);
 				addr->caps &= ~(eV4 | eV6);
 				addr->caps |= transports;
 			}
 		}
+		SetAddresses (addresses);
 	}
 
 	void RouterInfo::UpdateSupportedTransports ()
@@ -1575,7 +1623,7 @@ namespace data
 		// copy-on-write: publish a new address, don't mutate the one readers may be serializing
 		auto newAddresses = NewAddresses ();
 		*newAddresses = *addresses;
-		auto newAddr = std::make_shared<Address> (*addr);
+		auto newAddr = netdb.NewRouterInfoAddress (*addr);
 		newAddr->ssu->introducers.push_back (introducer);
 		(*newAddresses)[idx] = newAddr;
 		SetAddresses (newAddresses);
@@ -1596,7 +1644,7 @@ namespace data
 		if (!found) return false;
 		auto newAddresses = NewAddresses ();
 		*newAddresses = *addresses;
-		auto newAddr = std::make_shared<Address> (*addr);
+		auto newAddr = netdb.NewRouterInfoAddress (*addr);
 		for (auto it = newAddr->ssu->introducers.begin (); it != newAddr->ssu->introducers.end (); ++it)
 			if (h == it->iH) { newAddr->ssu->introducers.erase (it); break; }
 		if (newAddr->ssu->introducers.empty ())
@@ -1619,7 +1667,7 @@ namespace data
 		if (!found) return false;
 		auto newAddresses = NewAddresses ();
 		*newAddresses = *addresses;
-		auto newAddr = std::make_shared<Address> (*addr);
+		auto newAddr = netdb.NewRouterInfoAddress (*addr);
 		for (auto& intro: newAddr->ssu->introducers)
 			if (h == intro.iH) { intro.iTag = iTag; intro.iExp = iExp; break; }
 		(*newAddresses)[idx] = newAddr;
@@ -1636,7 +1684,7 @@ namespace data
 		if (!addr || !addr->ssu || addr->ssu->introducers.empty ()) return false;
 		auto newAddresses = NewAddresses ();
 		*newAddresses = *addresses;
-		auto newAddr = std::make_shared<Address> (*addr);
+		auto newAddr = netdb.NewRouterInfoAddress (*addr);
 		newAddr->ssu->introducers.clear ();
 		(*newAddresses)[idx] = newAddr;
 		SetAddresses (newAddresses);

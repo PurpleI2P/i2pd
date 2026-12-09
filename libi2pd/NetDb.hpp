@@ -135,7 +135,11 @@ namespace data
 				return m_RouterInfoBuffersPool.AcquireSharedMt (std::forward<TArgs>(args)...);
 			}
 			bool PopulateRouterInfoBuffer (std::shared_ptr<RouterInfo> r);
-			std::shared_ptr<RouterInfo::Address> NewRouterInfoAddress () { return m_RouterInfoAddressesPool.AcquireSharedMt (); };
+			template<typename... TArgs>
+			std::shared_ptr<RouterInfo::Address> NewRouterInfoAddress (TArgs&&... args)
+			{
+				return m_RouterInfoAddressesPool.AcquireSharedMt (std::forward<TArgs>(args)...);
+			}
 			RouterInfo::AddressesPtr NewRouterInfoAddresses ()
 			{
 				return RouterInfo::AddressesPtr{m_RouterInfoAddressVectorsPool.AcquireMt (),
