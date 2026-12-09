@@ -98,12 +98,12 @@ namespace log
 #ifndef _WIN32
 			case eLogSyslog :
 				closelog();
-				break;
+			break;
 #endif
 			case eLogFile:
 			case eLogStream:
 					if (m_LogStream) m_LogStream->flush();
-				break;
+			break;
 			default:
 				/* do nothing */
 				break;
@@ -197,11 +197,19 @@ namespace log
 		i2p::util::SetThreadName("Logging");
 
 		Reopen ();
+
+		size_t numMsgsAfterLastCleanup = 0;
 		while (m_IsRunning)
 		{
 			auto s = m_Queue.GetSize ();
 			if (s > 0)
 			{
+				numMsgsAfterLastCleanup += s;
+				if (numMsgsAfterLastCleanup > NUM_MSGS_BEFORE_POOL_CLEANUP)
+				{
+					m_MsgsPool.CleanUpMt ();
+					numMsgsAfterLastCleanup = 0;
+				}
 				if (s > 1)
 				{
 					std::list<std::shared_ptr<LogMsg> > msgs;
@@ -222,7 +230,7 @@ namespace log
 		}
 	}
 
-	void Log::Append(std::shared_ptr<i2p::log::LogMsg> & msg)
+	void Log::Append(std::shared_ptr<LogMsg> & msg)
 	{
 		m_Queue.Put(msg);
 	}

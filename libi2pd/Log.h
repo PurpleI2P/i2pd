@@ -20,6 +20,7 @@
 #include <functional>
 #include <filesystem>
 #include "Queue.h"
+#include "util.h"
 
 #ifndef _WIN32
 #include <syslog.h>
@@ -49,19 +50,20 @@ namespace i2p
 {
 namespace log
 {
+	constexpr size_t NUM_MSGS_BEFORE_POOL_CLEANUP = 1000;
 
 	struct LogMsg; /* forward declaration */
-
 	class Log
 	{
 		private:
 
-			enum LogType m_Destination;
-			enum LogLevel m_MinLevel;
+			LogType m_Destination;
+			LogLevel m_MinLevel;
 			std::shared_ptr<std::ostream> m_LogStream;
 			std::filesystem::path m_Logfile;
 			std::time_t m_LastTimestamp;
 			char m_LastDateTime[64];
+			i2p::util::MemoryPoolMt<LogMsg> m_MsgsPool;
 			i2p::util::Queue<std::shared_ptr<LogMsg> > m_Queue;
 			bool m_HasColors;
 			std::string m_TimeFormat;
@@ -133,10 +135,16 @@ namespace log
 			 * @brief Format log message and write to output stream/syslog
 			 * @param msg Pointer to processed message
 			 */
-			void Append(std::shared_ptr<i2p::log::LogMsg> &);
+			void Append(std::shared_ptr<LogMsg> &);
 
 			/** @brief Reopen log file */
 			void Reopen();
+
+			template<typename... TArgs>
+			std::shared_ptr<LogMsg> NewLogMsg (TArgs&&... args)
+			{
+				return m_MsgsPool.AcquireSharedMt (std::forward<TArgs>(args)...);
+			}
 	};
 
 	/**
@@ -146,7 +154,8 @@ namespace log
 	 * We creating it somewhere with LogPrint(),
 	 * then put in MsgQueue for later processing.
 	 */
-	struct LogMsg {
+	struct LogMsg
+	{
 		std::time_t timestamp;
 		std::string text;    /**< message text as single string */
 		LogLevel level;      /**< message level */
@@ -188,7 +197,7 @@ void LogPrint (LogLevel level, TArgs&&... args) noexcept
 	// fold message to single string
 	std::stringstream ss;
 	(LogPrint (ss, std::forward<TArgs>(args)), ...);
-	auto msg = std::make_shared<i2p::log::LogMsg>(level, std::time(nullptr), std::move(ss).str());
+	auto msg = i2p::log::Logger().NewLogMsg (level, std::time(nullptr), std::move(ss).str());
 	msg->tid = std::this_thread::get_id();
 	i2p::log::Logger().Append(msg);
 }
