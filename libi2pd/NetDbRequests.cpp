@@ -56,7 +56,7 @@ namespace data
 	std::shared_ptr<I2NPMessage> RequestedDestination::CreateRequestMessage (const IdentHash& floodfill)
 	{
 		auto msg = i2p::CreateRouterInfoDatabaseLookupMsg (m_Destination,
-			i2p::context.GetRouterInfo ().GetIdentHash () , 0, false, &m_ExcludedPeers);
+			i2p::context.GetRouterInfo ().GetIdentHash () , 0, m_IsExploratory, &m_ExcludedPeers);
 		m_ExcludedPeers.insert (floodfill);
 		m_NumAttempts++;
 		m_LastRequestTime = i2p::util::GetMillisecondsSinceEpoch ();
