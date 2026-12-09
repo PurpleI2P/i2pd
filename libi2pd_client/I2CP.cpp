@@ -1024,6 +1024,7 @@ namespace client
 
 	void I2CPSession::HostLookupMessageHandler (const uint8_t * buf, size_t len)
 	{
+		if (len < 11) return; // sessionID(2) + requestID(4) + timeout(4) + request type(1)
 		uint16_t sessionID = bufbe16toh (buf);
 		if (sessionID == m_SessionID || sessionID == 0xFFFF) // -1 means without session
 		{
@@ -1033,6 +1034,7 @@ namespace client
 			switch (buf[10])
 			{
 				case 0: // hash
+					if (len < 11 + i2p::data::IdentHash::len) return;
 					ident = i2p::data::IdentHash (buf + 11);
 				break;
 				case 1: // address
