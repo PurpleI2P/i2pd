@@ -441,7 +441,13 @@ namespace proxy
 					}
 				break;
 				case GET5_AUTHNUM:
-					EnterState(GET5_AUTH, *sock_buff);
+					if (*sock_buff == 0) // no authentication methods offered, reject
+					{
+						m_authchosen = AUTH_UNACCEPTABLE;
+						if (!Socks5ChooseAuth()) return false;
+					}
+					else
+						EnterState(GET5_AUTH, *sock_buff);
 				break;
 				case GET5_AUTH:
 					m_parseleft --;
