@@ -306,6 +306,10 @@ namespace transport
 			m_RelaySessions.clear ();
 			m_ReceivedI2NPMsgIDs.clear ();
 			m_Server.RemoveSession (m_SourceConnID);
+			// a pending outgoing session is otherwise only removed by the termination sweeper,
+			// which keeps the endpoint blocked for tens of seconds after a failed connect
+			if (m_Server.FindPendingOutgoingSession (m_RemoteEndpoint) == shared_from_this ())
+				m_Server.RemovePendingOutgoingSession (m_RemoteEndpoint);
 			transports.PeerDisconnected (shared_from_this ());
 			auto remoteIdentity = GetRemoteIdentity ();
 			if (remoteIdentity)
