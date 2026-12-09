@@ -1611,6 +1611,11 @@ namespace client
 			{"RedDSA_SHA512_Ed25519", i2p::data::SIGNING_KEY_TYPE_REDDSA_SHA512_ED25519},
 		}
 	{
+		// For external applications parsing the log to detect binding
+		// succeeded on the given endpoint. Note this is mainly useful when
+		// binding to the "random available" port 0.
+		boost::asio::ip::tcp::endpoint ep = m_Acceptor.local_endpoint();
+		LogPrint (eLogInfo, "SAM: Bridge bound to TCP endpoint ", ep);
 	}
 
 	SAMBridge::~SAMBridge ()
