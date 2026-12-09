@@ -225,7 +225,7 @@ namespace data
 			else if (!transportStyle.compare (0, 3, "SSU")) // SSU or SSU2
 			{
 				address->transportStyle = eTransportSSU2;
-				address->ssu.reset (new SSUExt ());
+				address->ssu = std::make_optional<SSUExt>();
 				address->ssu->mtu = 0;
 			}
 			else
@@ -775,7 +775,7 @@ namespace data
 		addr->port = port;
 		addr->caps = caps;
 		addr->date = 0;
-		addr->ssu.reset (new SSUExt ());
+		addr->ssu = std::make_optional<SSUExt>();
 		addr->ssu->mtu = 0;
 		memcpy (addr->s, staticKey, 32);
 		memcpy (addr->i, introKey, 32);
@@ -803,7 +803,7 @@ namespace data
 		addr->port = port;
 		addr->published = true;
 		addr->date = 0;
-		addr->ssu.reset (new SSUExt ());
+		addr->ssu = std::make_optional<SSUExt>();
 		addr->ssu->mtu = 0;
 		memcpy (addr->s, staticKey, 32);
 		memcpy (addr->i, introKey, 32);

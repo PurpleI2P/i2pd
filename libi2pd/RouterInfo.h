@@ -19,6 +19,7 @@
 #include <iostream>
 #include <memory>
 #include <filesystem>
+#include <optional>
 #include <utility> // for C++20 with boost < 1.81
 #include <boost/asio.hpp>
 #ifndef __cpp_lib_atomic_shared_ptr
@@ -158,18 +159,7 @@ namespace data
 				uint64_t date;
 				uint8_t caps;
 				bool published = false;
-				std::unique_ptr<SSUExt> ssu; // not null for SSU
-
-				Address () = default;
-				Address (const Address& other) { *this = other; };
-				Address& operator= (const Address& other)
-				{
-					transportStyle = other.transportStyle; host = other.host;
-					s = other.s; i = other.i; v = other.v; port = other.port;
-					date = other.date; caps = other.caps; published = other.published;
-					ssu = other.ssu ? std::make_unique<SSUExt> (*other.ssu) : nullptr;
-					return *this;
-				}
+				std::optional<SSUExt> ssu; // contain value for SSU
 
 				bool IsCompatible (const boost::asio::ip::address& other) const
 				{
