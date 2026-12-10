@@ -22,6 +22,7 @@ namespace data
 	// sections
 	const char PEER_PROFILE_SECTION_PARTICIPATION[] = "participation";
 	const char PEER_PROFILE_SECTION_USAGE[] = "usage";
+	const char PEER_PROFILE_SECTION_STAN[] = "stan";
 	// params
 	const char PEER_PROFILE_LAST_UPDATE_TIME[] = "lastupdatetime"; // deprecated
 	const char PEER_PROFILE_LAST_UPDATE_TIMESTAMP[] = "lastupdatetimestamp";
@@ -33,6 +34,10 @@ namespace data
 	const char PEER_PROFILE_USAGE_REJECTED[] = "rejected";
 	const char PEER_PROFILE_USAGE_CONNECTED[] = "connected";
 	const char PEER_PROFILE_USAGE_DUPLICATED[] = "duplicated";
+	const char PEER_PROFILE_STAN_NUM_SSU2[] = "numssu2";
+	const char PEER_PROFILE_STAN_DURATION_SSU2[] = "durationssu2";
+	const char PEER_PROFILE_STAN_NUM_NTCP2[] = "numntcp2";
+	const char PEER_PROFILE_STAN_DURATION_NTCP2[] = "durationntcp2";
 
 	const int PEER_PROFILE_EXPIRATION_TIMEOUT = 36*60*60; // in seconds (1.5 days)
 	const int PEER_PROFILE_AUTOCLEAN_TIMEOUT = 1500; // in seconds (25 minutes)
@@ -67,6 +72,8 @@ namespace data
 			void Unreachable (bool unreachable);
 			void Connected ();
 			void Duplicated ();
+			// stan: record how long a session with this peer lasted (ssu2 true for SSU2, false for NTCP2)
+			void StanSession (bool ssu2, int duration); // duration in seconds
 
 			uint64_t GetLastUpdateTime () const { return m_LastUpdateTime; };
 			bool IsUpdated () const { return m_IsUpdated; };
@@ -107,6 +114,9 @@ namespace data
 			uint32_t m_NumTimesRejected;
 			bool m_HasConnected; // successful trusted(incoming or NTCP2) connection
 			bool m_IsDuplicated;
+			// stan: per-transport session count and total duration, counted but not yet used for peer selection
+			uint32_t m_StanNumSSU2, m_StanNumNTCP2;
+			uint64_t m_StanDurationSSU2, m_StanDurationNTCP2; // total seconds
 			// connectivity
 			boost::asio::ip::udp::endpoint m_LastEndpoint; // SSU2 for non-published addresses
 	};

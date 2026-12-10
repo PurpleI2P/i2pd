@@ -313,8 +313,21 @@ namespace transport
 			transports.PeerDisconnected (shared_from_this ());
 			auto remoteIdentity = GetRemoteIdentity ();
 			if (remoteIdentity)
+			{
+				// stan: when in limited-connectivity mode, record how long an established session lasted
+				if (i2p::context.GetStatus () == eRouterStatusStan &&
+				    (state == eSSU2SessionStateEstablished || state == eSSU2SessionStateClosing))
+				{
+					int duration = (int)(i2p::util::GetSecondsSinceEpoch () - GetCreationTime ());
+					i2p::data::UpdateRouterProfile (remoteIdentity->GetIdentHash (),
+						[duration](std::shared_ptr<i2p::data::RouterProfile> profile)
+						{
+							if (profile) profile->StanSession (true, duration);
+						});
+				}
 				LogPrint (eLogDebug, "SSU2: Session with ", GetRemoteEndpoint (),
 					" (", i2p::data::GetIdentHashAbbreviation (remoteIdentity->GetIdentHash ()), ") terminated");
+			}
 			else
 				LogPrint (eLogDebug, "SSU2: Session with ", GetRemoteEndpoint (), " terminated");
 		}
