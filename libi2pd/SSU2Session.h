@@ -243,6 +243,7 @@ namespace transport
 			{
 				Header header;
 				uint8_t headerX[48]; // part1 for SessionConfirmed
+				size_t headerXLen = 48; // 16 for TokenRequest, 48 otherwise
 				uint8_t payload[SSU2_MAX_PACKET_SIZE*2];
 				size_t payloadSize = 0;
 				uint64_t sendTime = 0; // in milliseconds

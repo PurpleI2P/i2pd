@@ -688,7 +688,7 @@ namespace transport
 	{
 		if (m_SentHandshakePacket)
 		{
-			m_Server.Send (m_SentHandshakePacket->header.buf, 16, m_SentHandshakePacket->headerX, 48,
+			m_Server.Send (m_SentHandshakePacket->header.buf, 16, m_SentHandshakePacket->headerX, m_SentHandshakePacket->headerXLen,
 				m_SentHandshakePacket->payload, m_SentHandshakePacket->payloadSize, m_RemoteEndpoint);
 			if (m_SessionConfirmedFragment && m_State == eSSU2SessionStateSessionConfirmedSent)
 				// resend second fragment of SessionConfirmed
@@ -1525,7 +1525,17 @@ namespace transport
 		m_Server.ChaCha20 (h + 16, 16, m_Address->i, nonce, h + 16);
 		// send
 		if (m_Server.AddPendingOutgoingSession (shared_from_this ()))
+		{
+			// keep the packet so the resend timer can retransmit a lost TokenRequest
+			m_SentHandshakePacket.reset (new HandshakePacket);
+			m_SentHandshakePacket->sendTime = i2p::util::GetMillisecondsSinceEpoch ();
+			memcpy (m_SentHandshakePacket->header.buf, header.buf, 16);
+			memcpy (m_SentHandshakePacket->headerX, h + 16, 16);
+			m_SentHandshakePacket->headerXLen = 16; // TokenRequest second header part is 16 bytes
+			memcpy (m_SentHandshakePacket->payload, payload, payloadSize);
+			m_SentHandshakePacket->payloadSize = payloadSize;
 			m_Server.Send (header.buf, 16, h + 16, 16, payload, payloadSize, m_RemoteEndpoint);
+		}
 		else
 		{
 			LogPrint (eLogWarning, "SSU2: TokenRequest request to ", m_RemoteEndpoint, " already pending");
