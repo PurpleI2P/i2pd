@@ -968,7 +968,7 @@ namespace client
 				{
 					offset += identSize;
 					uint32_t payloadLen = bufbe32toh (buf + offset);
-					if (offset + 4 + (size_t)payloadLen + 4 <= len)
+					if (payloadLen <= I2CP_MAX_MESSAGE_LENGTH && offset + 4 + (size_t)payloadLen + 4 <= len) // payloadLen bound first to avoid overflow on 32-bit
 					{
 						offset += 4;
 						uint32_t nonce = bufbe32toh (buf + offset + payloadLen);
