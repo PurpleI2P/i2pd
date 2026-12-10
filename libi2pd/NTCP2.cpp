@@ -583,6 +583,7 @@ namespace transport
 		bool isTerminated = m_IsTerminated.exchange (true);
 		if (!isTerminated)
 		{
+			bool wasEstablished = m_IsEstablished;
 			m_IsEstablished = false;
 			boost::system::error_code ec;
 			#ifdef MAC_OSX
@@ -606,6 +607,16 @@ namespace transport
 			auto remoteIdentity = GetRemoteIdentity ();
 			if (remoteIdentity)
 			{
+				// stan: when in limited-connectivity mode, record how long an established session lasted
+				if (i2p::context.GetStatus () == eRouterStatusStan && wasEstablished)
+				{
+					int duration = (int)(i2p::util::GetSecondsSinceEpoch () - GetCreationTime ());
+					i2p::data::UpdateRouterProfile (remoteIdentity->GetIdentHash (),
+						[duration](std::shared_ptr<i2p::data::RouterProfile> profile)
+						{
+							if (profile) profile->StanSession (false, duration);
+						});
+				}
 				LogPrint (eLogDebug, "NTCP2: Session with ", GetRemoteEndpoint (),
 					" (", i2p::data::GetIdentHashAbbreviation (remoteIdentity->GetIdentHash ()), ") terminated");
 			}

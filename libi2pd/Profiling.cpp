@@ -39,7 +39,8 @@ namespace data
 		m_LastUpdateTime (i2p::util::GetSecondsSinceEpoch ()), m_LastAccessTime (0),
 		m_LastPersistTime (0), m_NumTunnelsAgreed (0), m_NumTunnelsDeclined (0),
 		m_NumTunnelsNonReplied (0),m_NumTimesTaken (0), m_NumTimesRejected (0),
-		m_HasConnected (false), m_IsDuplicated (false)
+		m_HasConnected (false), m_IsDuplicated (false),
+		m_StanNumSSU2 (0), m_StanNumNTCP2 (0), m_StanDurationSSU2 (0), m_StanDurationNTCP2 (0)
 	{
 	}
 
@@ -69,6 +70,15 @@ namespace data
 			pt.put (PEER_PROFILE_LAST_UNREACHABLE_TIME, m_LastUnreachableTime);
 		pt.put_child (PEER_PROFILE_SECTION_PARTICIPATION, participation);
 		pt.put_child (PEER_PROFILE_SECTION_USAGE, usage);
+		if (m_StanNumSSU2 || m_StanNumNTCP2)
+		{
+			boost::property_tree::ptree stan;
+			stan.put (PEER_PROFILE_STAN_NUM_SSU2, m_StanNumSSU2);
+			stan.put (PEER_PROFILE_STAN_DURATION_SSU2, m_StanDurationSSU2);
+			stan.put (PEER_PROFILE_STAN_NUM_NTCP2, m_StanNumNTCP2);
+			stan.put (PEER_PROFILE_STAN_DURATION_NTCP2, m_StanDurationNTCP2);
+			pt.put_child (PEER_PROFILE_SECTION_STAN, stan);
+		}
 
 		// save to file
 		std::string ident = identHash.ToBase64 ();
@@ -154,6 +164,19 @@ namespace data
 				{
 					LogPrint (eLogWarning, "Profiling: Missing section ", PEER_PROFILE_SECTION_USAGE, " in profile for ", ident);
 				}
+				try
+				{
+					// read stan, optional: older profiles don't have it
+					auto stan = pt.get_child (PEER_PROFILE_SECTION_STAN);
+					m_StanNumSSU2 = stan.get (PEER_PROFILE_STAN_NUM_SSU2, 0);
+					m_StanDurationSSU2 = stan.get (PEER_PROFILE_STAN_DURATION_SSU2, 0);
+					m_StanNumNTCP2 = stan.get (PEER_PROFILE_STAN_NUM_NTCP2, 0);
+					m_StanDurationNTCP2 = stan.get (PEER_PROFILE_STAN_DURATION_NTCP2, 0);
+				}
+				catch (boost::property_tree::ptree_bad_path&)
+				{
+					// no stan section, leave defaults
+				}
 			}
 			else
 				*this = RouterProfile ();
@@ -208,6 +231,15 @@ namespace data
 	void RouterProfile::Duplicated ()
 	{
 		m_IsDuplicated = true;
+	}
+
+	void RouterProfile::StanSession (bool ssu2, int duration)
+	{
+		if (duration < 0) duration = 0;
+		if (ssu2) { m_StanNumSSU2++; m_StanDurationSSU2 += duration; }
+		else { m_StanNumNTCP2++; m_StanDurationNTCP2 += duration; }
+		UpdateTime ();
+		m_IsUpdated = true;
 	}
 
 	bool RouterProfile::IsLowPartcipationRate () const
