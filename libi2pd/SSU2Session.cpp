@@ -1988,6 +1988,7 @@ namespace transport
 						{
 							m_RemoteEndpoint = m_PathChallenge->second;
 							m_PathChallenge.reset (nullptr);
+							AdjustMaxPayloadSize (); // path validated, restore from the minimum set in SendPathChallenge
 						}
 					}
 					break;
