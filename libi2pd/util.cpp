@@ -573,7 +573,7 @@ namespace net
 			int fd = socket(family, SOCK_DGRAM, 0);
 			if (fd > 0)
 			{
-				ifreq ifr;
+				ifreq ifr{};
 				strncpy(ifr.ifr_name, ifa->ifa_name, IFNAMSIZ-1); // set interface for query
 				if (ioctl(fd, SIOCGIFMTU, &ifr) >= 0)
 					mtu = ifr.ifr_mtu; // MTU
