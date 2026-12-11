@@ -64,7 +64,7 @@ namespace log
 			std::time_t m_LastTimestamp;
 			char m_LastDateTime[64];
 			i2p::util::MemoryPoolMt<LogMsg> m_MsgsPool;
-			i2p::util::Queue<std::shared_ptr<LogMsg> > m_Queue;
+			i2p::util::Queue<LogMsg *> m_Queue;
 			bool m_HasColors;
 			std::string m_TimeFormat;
 			volatile bool m_IsRunning;
@@ -77,7 +77,7 @@ namespace log
 			const Log& operator=(const Log&);
 
 			void Run ();
-			void Process (std::shared_ptr<LogMsg> msg);
+			void Process (LogMsg * msg);
 
 			/**
 			 * @brief Makes formatted string from unix timestamp
@@ -135,15 +135,15 @@ namespace log
 			 * @brief Format log message and write to output stream/syslog
 			 * @param msg Pointer to processed message
 			 */
-			void Append(std::shared_ptr<LogMsg> &);
+			void Append(LogMsg *);
 
 			/** @brief Reopen log file */
 			void Reopen();
 
 			template<typename... TArgs>
-			std::shared_ptr<LogMsg> NewLogMsg (TArgs&&... args)
+			LogMsg * NewLogMsg (TArgs&&... args)
 			{
-				return m_MsgsPool.AcquireSharedMt (std::forward<TArgs>(args)...);
+				return m_MsgsPool.AcquireMt (std::forward<TArgs>(args)...);
 			}
 	};
 
