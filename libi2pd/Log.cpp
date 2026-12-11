@@ -240,7 +240,10 @@ namespace log
 
 	void Log::Append(LogMsg * msg)
 	{
-		if (m_IsRunning) m_Queue.Put(msg);
+		if (m_IsRunning)
+			m_Queue.Put(msg);
+		else
+			m_MsgsPool.ReleaseMt (msg);
 	}
 
 	void Log::SendTo (const std::filesystem::path& path)
