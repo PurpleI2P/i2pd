@@ -1216,9 +1216,14 @@ namespace client
 		LogPrint(eLogDebug, "Destination: Stopping destination ", GetIdentHash().ToBase32(), ".b32.i2p");
 		m_ReadyChecker.cancel();
 		LogPrint(eLogDebug, "Destination: -> Stopping Streaming Destination");
-		m_StreamingDestination->Stop ();
-		//m_StreamingDestination->SetOwner (nullptr);
-		m_StreamingDestination = nullptr;
+		// Idempotent (mirroring the guard in Start ()): On a
+		// stopped destination it must not call Stop on a nullptr
+		if (m_StreamingDestination)
+		{
+			m_StreamingDestination->Stop ();
+			//m_StreamingDestination->SetOwner (nullptr);
+			m_StreamingDestination = nullptr;
+		}
 
 		LogPrint(eLogDebug, "Destination: -> Stopping Streaming Destination by ports");
 		for (auto& it: m_StreamingDestinationsByPorts)
