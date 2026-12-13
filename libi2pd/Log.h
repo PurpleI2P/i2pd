@@ -19,6 +19,7 @@
 #include <thread>
 #include <functional>
 #include <filesystem>
+#include <boost/intrusive/list.hpp>
 #include "Queue.h"
 #include "util.h"
 
@@ -52,7 +53,23 @@ namespace log
 {
 	constexpr size_t NUM_MSGS_BEFORE_POOL_CLEANUP = 1000;
 
-	struct LogMsg; /* forward declaration */
+	/**
+	 * @struct LogMsg
+	 * @brief Log message container
+	 *
+	 * We creating it somewhere with LogPrint(),
+	 * then put in MsgQueue for later processing.
+	 */
+	struct LogMsg: boost::intrusive::list_base_hook<boost::intrusive::link_mode<boost::intrusive::normal_link> >
+	{
+		std::time_t timestamp;
+		std::string text;    /**< message text as single string */
+		LogLevel level;      /**< message level */
+		std::thread::id tid; /**< id of thread that generated message */
+
+		LogMsg (LogLevel lvl, std::time_t ts, std::string&& txt): timestamp(ts), text(std::move(txt)), level(lvl) {}
+	};
+
 	class Log
 	{
 		private:
@@ -64,7 +81,8 @@ namespace log
 			std::time_t m_LastTimestamp;
 			char m_LastDateTime[64];
 			i2p::util::MemoryPoolMt<LogMsg> m_MsgsPool;
-			i2p::util::Queue<LogMsg *> m_Queue;
+			i2p::util::IntrusiveQueue<LogMsg> m_Queue;
+			boost::intrusive::list<LogMsg> m_ProcessedMsgs;
 			bool m_HasColors;
 			std::string m_TimeFormat;
 			volatile bool m_IsRunning, m_IsStopped;
@@ -145,23 +163,6 @@ namespace log
 			{
 				return m_MsgsPool.AcquireMt (std::forward<TArgs>(args)...);
 			}
-	};
-
-	/**
-	 * @struct LogMsg
-	 * @brief Log message container
-	 *
-	 * We creating it somewhere with LogPrint(),
-	 * then put in MsgQueue for later processing.
-	 */
-	struct LogMsg
-	{
-		std::time_t timestamp;
-		std::string text;    /**< message text as single string */
-		LogLevel level;      /**< message level */
-		std::thread::id tid; /**< id of thread that generated message */
-
-		LogMsg (LogLevel lvl, std::time_t ts, std::string&& txt): timestamp(ts), text(std::move(txt)), level(lvl) {}
 	};
 
 	Log & Logger();

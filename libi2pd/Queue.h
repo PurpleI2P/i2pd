@@ -15,6 +15,8 @@
 #include <condition_variable>
 #include <functional>
 #include <utility>
+#include <concepts>
+#include <boost/intrusive/list.hpp>
 
 namespace i2p
 {
@@ -27,7 +29,7 @@ namespace util
 
 			void Put (Element e)
 			{
-				std::unique_lock<std::mutex> l(m_QueueMutex);
+				std::lock_guard<std::mutex> l(m_QueueMutex);
 				m_Queue.push_back (std::move(e));
 				m_NonEmpty.notify_one ();
 			}
@@ -36,7 +38,7 @@ namespace util
 			{
 				if (!list.empty ())
 				{
-					std::unique_lock<std::mutex> l(m_QueueMutex);
+					std::lock_guard<std::mutex> l(m_QueueMutex);
 					m_Queue.splice (m_Queue.end (), list);
 					m_NonEmpty.notify_one ();
 				}
@@ -78,15 +80,15 @@ namespace util
 				return m_NonEmpty.wait_for (l, std::chrono::seconds (sec) + std::chrono::milliseconds (usec)) != std::cv_status::timeout;
 			}
 
-			bool IsEmpty ()
+			bool IsEmpty () const
 			{
-				std::unique_lock<std::mutex> l(m_QueueMutex);
+				std::lock_guard<std::mutex> l(m_QueueMutex);
 				return m_Queue.empty ();
 			}
 
 			size_t GetSize () const
 			{
-				std::unique_lock<std::mutex> l(m_QueueMutex);
+				std::lock_guard<std::mutex> l(m_QueueMutex);
 				return m_Queue.size ();
 			}
 
@@ -94,13 +96,13 @@ namespace util
 
 			Element Get ()
 			{
-				std::unique_lock<std::mutex> l(m_QueueMutex);
+				std::lock_guard<std::mutex> l(m_QueueMutex);
 				return GetNonThreadSafe ();
 			}
 
 			Element Peek ()
 			{
-				std::unique_lock<std::mutex> l(m_QueueMutex);
+				std::lock_guard<std::mutex> l(m_QueueMutex);
 				return GetNonThreadSafe (true);
 			}
 
@@ -112,7 +114,7 @@ namespace util
 					queue.swap (newQueue);
 				}
 				{
-					std::unique_lock<std::mutex> l(m_QueueMutex);
+					std::lock_guard<std::mutex> l(m_QueueMutex);
 					m_Queue.swap (queue);
 				}
 			}
@@ -134,6 +136,52 @@ namespace util
 		private:
 
 			std::list<Element> m_Queue;
+			mutable std::mutex m_QueueMutex;
+			std::condition_variable m_NonEmpty;
+	};
+
+	template <typename T>
+	concept IntrusiveListNode = std::derived_from<T, boost::intrusive::list_base_hook<boost::intrusive::link_mode<boost::intrusive::normal_link> > >;
+
+	template<IntrusiveListNode Element>
+	class IntrusiveQueue final
+	{
+		public:
+
+			IntrusiveQueue () = default;
+			~IntrusiveQueue () { m_Queue.clear_and_dispose([](Element * el) { delete el; }); }
+
+			void Put (Element * e)
+			{
+				std::lock_guard<std::mutex> l(m_QueueMutex);
+				m_Queue.push_back (*e);
+				m_NonEmpty.notify_one ();
+			}
+
+			void GetWholeQueue (boost::intrusive::list<Element>& queue)
+			{
+				if (!queue.empty ()) queue.clear_and_dispose([](Element * el) { delete el; });
+				std::lock_guard<std::mutex> l(m_QueueMutex);
+				m_Queue.swap (queue);
+			}
+
+			void Wait ()
+			{
+				std::unique_lock<std::mutex> l(m_QueueMutex);
+				m_NonEmpty.wait (l);
+			}
+
+			void WakeUp () { m_NonEmpty.notify_all (); };
+
+			bool IsEmpty () const
+			{
+				std::lock_guard<std::mutex> l(m_QueueMutex);
+				return m_Queue.empty ();
+			}
+
+		private:
+
+			boost::intrusive::list<Element> m_Queue;
 			mutable std::mutex m_QueueMutex;
 			std::condition_variable m_NonEmpty;
 	};
