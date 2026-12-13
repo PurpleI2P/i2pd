@@ -439,7 +439,7 @@ namespace torrents
 
 	bool Piece::BlockReceived (const uint8_t * block, size_t len, size_t offset)
 	{
-		if (!m_Blocks || !len || len > REQUEST_BLOCK_SIZE || offset + len > m_Size ||
+		if (!m_Blocks || !len || len > REQUEST_BLOCK_SIZE || offset > m_Size || offset + len > m_Size ||
 			(len < REQUEST_BLOCK_SIZE && offset + len != m_Size)) return false;
 		auto [blockIndex, rem] = lldiv (offset, REQUEST_BLOCK_SIZE);
 		if (rem)
