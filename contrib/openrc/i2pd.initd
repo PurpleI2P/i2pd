@@ -30,7 +30,6 @@ command_args="--service --log=file \
 "
 
 depend() {
-  need mountall
   use net
   after bootmisc
 }
