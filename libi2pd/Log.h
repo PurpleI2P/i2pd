@@ -67,7 +67,7 @@ namespace log
 			i2p::util::Queue<LogMsg *> m_Queue;
 			bool m_HasColors;
 			std::string m_TimeFormat;
-			volatile bool m_IsRunning;
+			volatile bool m_IsRunning, m_IsStopped;
 			std::thread * m_Thread;
 
 		private:

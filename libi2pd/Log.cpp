@@ -73,13 +73,13 @@ namespace log
 	Log::Log():
 	m_Destination(eLogStdout), m_MinLevel(eLogInfo),
 	m_LogStream (nullptr), m_HasColors(true), m_TimeFormat("%H:%M:%S"),
-	m_IsRunning (false), m_Thread (nullptr)
+	m_IsRunning (false), m_IsStopped (false), m_Thread (nullptr)
 	{
 	}
 
 	Log::~Log ()
 	{
-		delete m_Thread;
+		if (!m_IsStopped) Stop ();
 	}
 
 	void Log::Start ()
@@ -93,6 +93,8 @@ namespace log
 
 	void Log::Stop ()
 	{
+		if (m_IsStopped) return;
+		m_IsStopped = true;
 		switch (m_Destination)
 		{
 #ifndef _WIN32
@@ -240,7 +242,7 @@ namespace log
 
 	void Log::Append(LogMsg * msg)
 	{
-		if (m_IsRunning)
+		if (!m_IsStopped)
 			m_Queue.Put(msg);
 		else
 			m_MsgsPool.ReleaseMt (msg);
