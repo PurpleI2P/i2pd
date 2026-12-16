@@ -821,6 +821,17 @@ namespace client
 		if (m_KeepAliveTimer) m_KeepAliveTimer->cancel ();
 	}
 
+	std::string I2PClientTunnel::GetRemoteDestination () const
+	{
+		std::string dest;
+		for (const auto& it: m_Destinations)
+		{
+			if (!dest.empty ()) dest += ",";
+			dest += it;
+		}
+		return dest;
+	}
+
 	void I2PClientTunnel::SetKeepAliveInterval (uint32_t keepAliveInterval)
 	{
 		m_KeepAliveInterval = keepAliveInterval;

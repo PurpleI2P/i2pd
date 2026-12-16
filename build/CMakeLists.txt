@@ -299,7 +299,7 @@ else()
   endif()
 endif()
 
-find_package(Boost REQUIRED COMPONENTS atomic program_options OPTIONAL_COMPONENTS json url)
+find_package(Boost REQUIRED COMPONENTS atomic program_options OPTIONAL_COMPONENTS json url charconv)
 
 if(NOT DEFINED Boost_FOUND)
   message(SEND_ERROR "Boost is not found, or your boost version was below 1.46. Please download Boost!")
@@ -311,6 +311,10 @@ endif()
 
 if(Boost_url_FOUND AND NOT WITH_STATIC)
   add_definitions(-DBOOST_URL_DYN_LINK)
+endif()
+
+if(Boost_charconv_FOUND AND NOT WITH_STATIC)
+  add_definitions(-DBOOST_CHARCONV_DYN_LINK)
 endif()
 
 find_package(OpenSSL REQUIRED)
@@ -403,6 +407,9 @@ if(WITH_BINARY)
     # OpenSSL may require Crypt32 library on MSVC build, which is not added by CMake lesser than 3.21
     if(MSVC AND ${CMAKE_VERSION} VERSION_LESS 3.21)
       list(APPEND MINGW_EXTRA "crypt32")
+    endif()
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+      list(APPEND MINGW_EXTRA "quadmath")
     endif()
   endif()
 

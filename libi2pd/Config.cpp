@@ -212,6 +212,7 @@ namespace config {
 			("sam.address", value<std::string>()->default_value("127.0.0.1"), "SAM listen address")
 			("sam.port", value<uint16_t>()->default_value(7656),              "SAM listen TCP port")
 			("sam.portudp", value<uint16_t>()->default_value(0),              "SAM listen UDP port")
+			("sam.socket", value<std::string>()->default_value(""),           "SAM listen local (UNIX) socket (max 107 bytes), takes precedence over address and ports")
 			("sam.singlethread", value<bool>()->default_value(true),          "Sessions run in the SAM bridge's thread")
 		;
 
@@ -549,3 +550,4 @@ namespace config {
 
 } // namespace config
 } // namespace i2p
+

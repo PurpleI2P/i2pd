@@ -1,3 +1,21 @@
+i2pd (3.0.0+git20261217-1+deb13u7) trixie; urgency=medium
+
+  * Synced with upstream PurpleI2P/i2pd openssl (0c83c8e5, 16 commits):
+    - SAM: optional local (UNIX) socket, sam.socket (off by default,
+      STREAM sessions only)
+    - Log: messages printed before the logger starts are kept; intrusive
+      list for the message queue
+    - Torrents: reject blocks with too large offset (overflow on 32-bit)
+    - Web Console: show local endpoint and destination of client tunnels
+    - Boost 1.93, clang/Windows and OpenRC fixes
+  * SAM: set SO_REUSEADDR on the TCP acceptor; with the upstream change a
+    restart with connected clients left the router running without SAM
+  * Web Console: HTML-escape the client tunnel destination
+  * debian/control: Maintainer, Homepage and Vcs-* point to the fork
+  * Docker image ships LICENSE and debian/copyright
+
+ -- benerages <97194040+benerages@users.noreply.github.com>  Thu, 17 Dec 2026 00:10:12 +0100
+
 i2pd (3.0.0+git20261212-1+deb13u6) trixie; urgency=medium
 
   * Synced with upstream PurpleI2P/i2pd openssl (c483ec40, 5 commits):

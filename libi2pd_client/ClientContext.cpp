@@ -64,17 +64,28 @@ namespace client
 			std::string samAddr; i2p::config::GetOption("sam.address", samAddr);
 			uint16_t samPortTCP; i2p::config::GetOption("sam.port", samPortTCP);
 			uint16_t samPortUDP; i2p::config::GetOption("sam.portudp", samPortUDP);
+			std::string samSocket; i2p::config::GetOption("sam.socket", samSocket);
 			bool singleThread; i2p::config::GetOption("sam.singlethread", singleThread);
-			LogPrint(eLogInfo, "Clients: Starting SAM bridge at ", samAddr, ":[", samPortTCP, "|", samPortUDP, "]");
+			if (!samSocket.empty ())
+			{
+				// relative paths are resolved from the data directory
+				samSocket = i2p::fs::PathToUTF8 (i2p::fs::DataDirPath (samSocket));
+				LogPrint(eLogInfo, "Clients: Starting SAM bridge at local socket ", samSocket);
+			}
+			else
+				LogPrint(eLogInfo, "Clients: Starting SAM bridge at ", samAddr, ":[", samPortTCP, "|", samPortUDP, "]");
 			try
 			{
-				m_SamBridge = new SAMBridge (samAddr, samPortTCP, samPortUDP, singleThread);
+				m_SamBridge = new SAMBridge (samAddr, samPortTCP, samPortUDP, samSocket, singleThread);
 				m_SamBridge->Start ();
 			}
 			catch (std::exception& e)
 			{
 				LogPrint(eLogCritical, "Clients: Exception in SAM bridge: ", e.what());
-				ThrowFatal ("Unable to start SAM bridge at ", samAddr, ":[", samPortTCP, "|", samPortUDP,"]: ", e.what ());
+				if (!samSocket.empty ())
+					ThrowFatal ("Unable to start SAM bridge at ", samSocket, ": ", e.what ());
+				else
+					ThrowFatal ("Unable to start SAM bridge at ", samAddr, ":[", samPortTCP, "|", samPortUDP,"]: ", e.what ());
 			}
 		}
 

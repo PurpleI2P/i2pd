@@ -26,10 +26,12 @@ ifeq ($(USE_WINXP_FLAGS), yes)
 	DEFINES += -DWINVER=0x0501 -D_WIN32_WINNT=0x0501
 endif
 
+
 LDLIBS += \
 	$(MINGW_PREFIX)/lib/libboost_program_options-mt.a \
 	$(MINGW_PREFIX)/lib/libboost_json-mt.a \
 	$(MINGW_PREFIX)/lib/libboost_url-mt.a \
+	$(MINGW_PREFIX)/lib/libboost_charconv-mt.a \
 	$(MINGW_PREFIX)/lib/libssl.a \
 	$(MINGW_PREFIX)/lib/libcrypto.a \
 	$(MINGW_PREFIX)/lib/libz.a \
@@ -42,6 +44,13 @@ LDLIBS += \
 	-luuid \
 	-lpthread \
 	-lbcrypt
+
+ifneq ($(findstring g++,$(CXX)),)
+	CXXVER := $(shell $(CXX) --version)
+	ifeq ($(findstring clang,$(CXXVER)),)
+		LDLIBS += -lquadmath
+	endif
+endif
 
 ifeq ($(USE_WIN32_APP), yes)
 	DEFINES += -DWIN32_APP

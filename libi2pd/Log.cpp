@@ -73,13 +73,13 @@ namespace log
 	Log::Log():
 	m_Destination(eLogStdout), m_MinLevel(eLogInfo),
 	m_LogStream (nullptr), m_HasColors(true), m_TimeFormat("%H:%M:%S"),
-	m_IsRunning (false), m_Thread (nullptr)
+	m_IsRunning (false), m_IsStopped (false), m_Thread (nullptr)
 	{
 	}
 
 	Log::~Log ()
 	{
-		delete m_Thread;
+		if (!m_IsStopped) Stop ();
 	}
 
 	void Log::Start ()
@@ -93,6 +93,8 @@ namespace log
 
 	void Log::Stop ()
 	{
+		if (m_IsStopped) return;
+		m_IsStopped = true;
 		switch (m_Destination)
 		{
 #ifndef _WIN32
@@ -110,9 +112,9 @@ namespace log
 		}
 
 		m_IsRunning = false;
-		std::list<LogMsg *> msgs;
+		boost::intrusive::list<LogMsg> msgs;
 		m_Queue.GetWholeQueue (msgs);
-		m_MsgsPool.ReleaseMt (msgs);
+		m_MsgsPool.ReleaseAndClearMt (msgs);
 		m_Queue.WakeUp ();
 		if (m_Thread)
 		{
@@ -211,32 +213,20 @@ namespace log
 		size_t numMsgsAfterLastCleanup = 0;
 		while (m_IsRunning)
 		{
-			auto s = m_Queue.GetSize ();
-			if (s > 0)
+			if (!m_Queue.IsEmpty ())
 			{
-				numMsgsAfterLastCleanup += s;
+				numMsgsAfterLastCleanup++;
 				if (numMsgsAfterLastCleanup > NUM_MSGS_BEFORE_POOL_CLEANUP)
 				{
 					m_MsgsPool.CleanUpMt ();
 					numMsgsAfterLastCleanup = 0;
 				}
-				if (s > 1)
-				{
-					std::list<LogMsg *> msgs;
-					m_Queue.GetWholeQueue (msgs);
-					for (auto& it: msgs)
-						Process (it);
-					m_MsgsPool.ReleaseMt (msgs);
-				}
-				else
-				{
-					LogMsg * msg;
-					while ((msg = m_Queue.Get ()))
-					{
-						Process (msg);
-						m_MsgsPool.ReleaseMt (msg);
-					}
-				}
+
+				m_Queue.GetWholeQueue (m_ProcessedMsgs);
+				for (auto& it: m_ProcessedMsgs)
+					Process (&it);
+				m_MsgsPool.ReleaseAndClearMt (m_ProcessedMsgs);
+
 				if (m_LogStream) m_LogStream->flush();
 			}
 			if (m_IsRunning)
@@ -246,8 +236,8 @@ namespace log
 
 	void Log::Append(LogMsg * msg)
 	{
-		if (m_IsRunning)
-			m_Queue.Put(msg);
+		if (!m_IsStopped)
+			m_Queue.Put (msg);
 		else
 			m_MsgsPool.ReleaseMt (msg);
 	}

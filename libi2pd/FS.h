@@ -84,6 +84,9 @@ namespace fs
 	/** @brief Returns datadir path in UTF-8 encoding */
 	std::string GetUTF8DataDir();
 
+	/** @brief Returns path in UTF-8 encoding */
+	std::string PathToUTF8 (const std::filesystem::path& path);
+
 	/**
 	 * @brief Set datadir either from cmdline option or using autodetection
 	 * @param cmdline_param Value of cmdline parameter --datadir=<something>

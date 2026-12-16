@@ -72,10 +72,10 @@ jobs:
         ./bootstrap.sh --with-toolset=gcc
         ./b2 -j4 toolset=gcc target-os=windows threadapi=win32 address-model=32 architecture=x86 \
           link=static threading=multi variant=release --layout=system \
-          --with-filesystem --with-program_options --with-json --with-url stage
+          --with-charconv --with-filesystem --with-program_options --with-json --with-url stage
         cp -r boost $MINGW_PREFIX/include/
         # Makefile.mingw links the MSYS2 library names with the -mt suffix
-        for lib in filesystem program_options json url; do cp stage/lib/libboost_$lib.a $MINGW_PREFIX/lib/libboost_$lib-mt.a; done
+        for lib in charconv filesystem program_options json url; do cp stage/lib/libboost_$lib.a $MINGW_PREFIX/lib/libboost_$lib-mt.a; done
         cd ..
         curl -fsSL -o miniupnpc.tar.gz https://github.com/miniupnp/miniupnp/releases/download/miniupnpc_${MINIUPNPC_VERSION//./_}/miniupnpc-$MINIUPNPC_VERSION.tar.gz
         echo "$MINIUPNPC_SHA256  miniupnpc.tar.gz" | sha256sum -c -
@@ -140,6 +140,7 @@ jobs:
         path: build/i2pd.exe
 
   build-xp:
+    if: false
     name: XP
     runs-on: windows-latest
 

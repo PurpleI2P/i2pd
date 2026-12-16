@@ -17,6 +17,7 @@
 #include <set>
 #include <vector>
 #include <utility>
+#include <optional>
 #include <thread>
 #include <mutex>
 #include <memory>
@@ -116,20 +117,34 @@ namespace client
 		eSAMSocketTypeTerminated
 	};
 
+	enum class SAMSessionType
+	{
+		eSAMSessionTypeUnknown,
+		eSAMSessionTypeStream,
+		eSAMSessionTypeDatagram,
+		eSAMSessionTypeRaw,
+		eSAMSessionTypeMaster
+	};
+
 	class SAMBridge;
+	class Acceptor;
 	struct SAMSession;
+	struct AcceptedConnection;
 	class SAMSocket: public std::enable_shared_from_this<SAMSocket>
 	{
 		public:
 
-			typedef boost::asio::ip::tcp::socket Socket_t;
+			typedef boost::asio::generic::stream_protocol::socket Socket_t;
 			SAMSocket (SAMBridge& owner);
+			SAMSocket (SAMBridge& owner, AcceptedConnection&& conn);
 			~SAMSocket ();
 
 			Socket_t& GetSocket () { return m_Socket; };
 			void ReceiveHandshake ();
 			void SetSocketType (SAMSocketType socketType) { m_SocketType = socketType; };
 			SAMSocketType GetSocketType () const { return m_SocketType; };
+
+			const std::string& GetRemoteEndpointStr () const { return m_Peer; };
 
 			void Terminate (const char* reason);
 
@@ -171,6 +186,7 @@ namespace client
 			void ProcessPing (std::string_view text);
 			void SendReplyWithMessage (const char * reply, const std::string & msg, bool close);
 			void SendSessionI2PError(const std::string & msg);
+			bool CheckLocalSessionType (SAMSessionType type);
 			void SendStreamI2PError(const std::string & msg);
 			void SendStreamCantReachPeer(const std::string & msg);
 			size_t ProcessDatagramSend (char * buf, size_t len, const char * data); // from SAM 1.0
@@ -192,6 +208,8 @@ namespace client
 
 			SAMBridge& m_Owner;
 			Socket_t m_Socket;
+			std::string m_Peer; // printable remote address
+			std::optional<boost::asio::ip::tcp::endpoint> m_TCPEndpoint; // accepted TCP peer endpoint
 			boost::asio::steady_timer m_Timer;
 			char m_Buffer[SAM_SOCKET_BUFFER_SIZE + 1];
 			size_t m_BufferOffset; // for session only
@@ -201,17 +219,9 @@ namespace client
 			bool m_IsSilent;
 			bool m_IsAccepting; // for eSAMSocketTypeAcceptor only
 			bool m_IsReceiving; // for eSAMSocketTypeStream only
+			bool m_IsLocal; // accepted on a local (UNIX) socket
 			std::shared_ptr<i2p::stream::Stream> m_Stream;
 			int m_Version;
-	};
-
-	enum class SAMSessionType
-	{
-		eSAMSessionTypeUnknown,
-		eSAMSessionTypeStream,
-		eSAMSessionTypeDatagram,
-		eSAMSessionTypeRaw,
-		eSAMSessionTypeMaster
 	};
 
 	struct SAMSession
@@ -273,7 +283,7 @@ namespace client
 	{
 		public:
 
-			SAMBridge (const std::string& address, uint16_t portTCP, uint16_t portUDP, bool singleThread);
+			SAMBridge (const std::string& address, uint16_t portTCP, uint16_t portUDP, const std::string& localSocket, bool singleThread);
 			~SAMBridge ();
 
 			void Start ();
@@ -296,11 +306,10 @@ namespace client
 
 			bool ResolveSignatureType (std::string_view name, i2p::data::SigningKeyType& type) const;
 
-            boost::asio::ip::tcp::endpoint GetAcceptorEndpoint(boost::system::error_code&) const;
 		private:
 
 			void Accept ();
-			void HandleAccept(const boost::system::error_code& ecode, std::shared_ptr<SAMSocket> socket);
+			void HandleAccept(const boost::system::error_code& ecode, AcceptedConnection&& conn);
 
 			void ReceiveDatagram ();
 			void HandleReceivedDatagram (const boost::system::error_code& ecode, std::size_t bytes_transferred);
@@ -312,9 +321,9 @@ namespace client
 		private:
 
 			bool m_IsSingleThread;
-			boost::asio::ip::tcp::acceptor m_Acceptor;
+			std::unique_ptr<Acceptor> m_Acceptor;
 			boost::asio::ip::udp::endpoint m_DatagramEndpoint, m_SenderEndpoint;
-			boost::asio::ip::udp::socket m_DatagramSocket;
+			std::unique_ptr<boost::asio::ip::udp::socket> m_DatagramSocket;
 			mutable std::mutex m_SessionsMutex;
 			std::map<std::string, std::shared_ptr<SAMSession>, std::less<>> m_Sessions;
 			mutable std::mutex m_OpenSocketsMutex;
