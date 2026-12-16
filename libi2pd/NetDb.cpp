@@ -373,7 +373,7 @@ namespace data
 			{
 				if (it->second->GetIdentHash () != ident)
 				{
-					LogPrint (eLogError, "NetDb: Updated LeaseSet key ", ident, " doesn't match ident hash ", it->second->GetIdentHash ());
+					LogPrint (eLogError, "NetDb: Updated LeaseSet key ", ident.ToBase64 (), " doesn't match ident hash ", it->second->GetIdentHash ().ToBase64 ());
 					return false;
 				}
 				if(it->second->GetExpirationTime() < expires)
@@ -396,7 +396,7 @@ namespace data
 			{
 				if (leaseSet->GetIdentHash () != ident)
 				{
-					LogPrint (eLogError, "NetDb: LeaseSet key ", ident, " doesn't match ident hash ", leaseSet->GetIdentHash ());
+					LogPrint (eLogError, "NetDb: LeaseSet key ", ident.ToBase64 (), " doesn't match ident hash ", leaseSet->GetIdentHash ().ToBase64 ());
 					return false;
 				}
 				if (CheckLogLevel (eLogInfo))
@@ -419,7 +419,7 @@ namespace data
 			{
 				if (leaseSet->GetIdentHash () != ident)
 				{
-					LogPrint (eLogError, "NetDb: LeaseSet2 key ", ident, " doesn't match ident hash ", leaseSet->GetIdentHash ());
+					LogPrint (eLogError, "NetDb: LeaseSet2 key ", ident.ToBase64 (), " doesn't match ident hash ", leaseSet->GetIdentHash ().ToBase64 ());
 					return false;
 				}
 			}
@@ -430,7 +430,7 @@ namespace data
 					SHA256 (buf, i2p::crypto::EDDSA25519_PUBLIC_KEY_LENGTH + 2, hash); // assume RedDSA TODO: calculate actual key length
 				if (hash != ident)
 				{
-					LogPrint (eLogError, "NetDb: Encrypted LeaseSet2 key ", ident, " doesn't match blinded key");
+					LogPrint (eLogError, "NetDb: Encrypted LeaseSet2 key ", ident.ToBase64 (), " doesn't match blinded key");
 					return false;
 				}
 			}
