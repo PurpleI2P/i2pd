@@ -26,6 +26,7 @@ ifeq ($(USE_WINXP_FLAGS), yes)
 	DEFINES += -DWINVER=0x0501 -D_WIN32_WINNT=0x0501
 endif
 
+
 LDLIBS += \
 	$(MINGW_PREFIX)/lib/libboost_program_options-mt.a \
 	$(MINGW_PREFIX)/lib/libboost_json-mt.a \
@@ -42,8 +43,11 @@ LDLIBS += \
 	-lole32 \
 	-luuid \
 	-lpthread \
-	-lbcrypt \
-	-lquadmath
+	-lbcrypt
+
+ifneq ($(findstring g++,$(CXX)),)
+	LDLIBS += -lquadmath
+endif
 
 ifeq ($(USE_WIN32_APP), yes)
 	DEFINES += -DWIN32_APP
