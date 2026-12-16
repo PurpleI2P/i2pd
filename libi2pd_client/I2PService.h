@@ -79,6 +79,8 @@ namespace client
 			virtual void Stop ();
 
 			virtual const char* GetName() const { return "Generic I2P Service"; }
+			virtual std::string GetRemoteDestination () const { return ""; } // remote destination for client tunnels, empty otherwise
+			virtual uint16_t GetRemoteDestinationPort () const { return 0; }
 
 		protected:
 
