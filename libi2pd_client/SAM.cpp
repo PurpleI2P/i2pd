@@ -18,6 +18,7 @@
 #include "Log.h"
 #include "Destination.h"
 #include "ClientContext.h"
+#include "I2PService.h"
 #include "util.h"
 #include "SAM.h"
 
@@ -28,9 +29,19 @@ namespace client
 	SAMSocket::SAMSocket (SAMBridge& owner):
 		m_Owner (owner), m_Socket(owner.GetService()), m_Timer (m_Owner.GetService ()),
 		m_BufferOffset (0), m_SocketType (SAMSocketType::eSAMSocketTypeUnknown),
-		m_IsSilent (false), m_IsAccepting (false), m_IsReceiving (false),
+		m_IsSilent (false), m_IsAccepting (false), m_IsReceiving (false), m_IsLocal (false),
 		m_Version (MIN_SAM_VERSION)
 	{
+	}
+
+	SAMSocket::SAMSocket (SAMBridge& owner, AcceptedConnection&& conn):
+		SAMSocket (owner)
+	{
+		m_Socket = std::move (*conn.SocketPtr);
+		m_Peer = std::move (conn.Peer);
+		m_IsLocal = conn.IsLocal;
+		if (!conn.IsLocal)
+			m_TCPEndpoint = conn.RemoteEndpoint;
 	}
 
 	SAMSocket::~SAMSocket ()
@@ -72,7 +83,7 @@ namespace client
 			#ifdef MAC_OSX
 				m_Socket.cancel ();
 			#endif
-			m_Socket.shutdown (boost::asio::ip::tcp::socket::shutdown_both, ec);
+			m_Socket.shutdown (boost::asio::socket_base::shutdown_both, ec);
 			m_Socket.close ();
 		}
 		m_Owner.RemoveSocket(shared_from_this());
@@ -381,6 +392,17 @@ namespace client
 		return true;
 	}
 
+	bool SAMSocket::CheckLocalSessionType (SAMSessionType type)
+	{
+		if (m_IsLocal && (type == SAMSessionType::eSAMSessionTypeDatagram || type == SAMSessionType::eSAMSessionTypeRaw))
+		{
+			// local sockets carry stream sessions only
+			SendSessionI2PError("DATAGRAM and RAW sessions are not supported over local sockets");
+			return false;
+		}
+		return true;
+	}
+
 	void SAMSocket::ProcessSessionCreate (std::string_view buf)
 	{
 		LogPrint (eLogDebug, "SAM: Session create: ", buf);
@@ -441,6 +463,9 @@ namespace client
 			SendSessionI2PError("Unknown STYLE");
 			return;
 		}
+
+		if (!CheckLocalSessionType (type))
+			return;
 
 		std::shared_ptr<boost::asio::ip::udp::endpoint> forward = nullptr;
 		if ((type == SAMSessionType::eSAMSessionTypeDatagram || type == SAMSessionType::eSAMSessionTypeRaw) &&
@@ -750,6 +775,12 @@ namespace client
 			return;
 		}
 
+		if (m_IsLocal)
+		{
+			SendSessionI2PError("STREAM FORWARD is not supported over local sockets");
+			return;
+		}
+
 		auto portStr = params[SAM_PARAM_PORT];
 		if (portStr.empty ())
 		{
@@ -787,13 +818,12 @@ namespace client
 		}
 		else
 		{
-			boost::system::error_code ec;
-			ep = m_Socket.remote_endpoint(ec);
-			if (ec)
+			if (!m_TCPEndpoint)
 			{
 				SendSessionI2PError("Socket error: cannot get remote endpoint");
 				return;
 			}
+			ep = *m_TCPEndpoint;
 			ep.port(port);
 		}
 
@@ -955,6 +985,9 @@ namespace client
 				SendSessionI2PError("Unsupported STYLE");
 				return;
 			}
+
+			if (!CheckLocalSessionType (type))
+				return;
 
 			std::shared_ptr<boost::asio::ip::udp::endpoint> forward = nullptr;
 			if ((type == SAMSessionType::eSAMSessionTypeDatagram || type == SAMSessionType::eSAMSessionTypeRaw) &&
@@ -1339,10 +1372,11 @@ namespace client
 			newSocket->SetSocketType (SAMSocketType::eSAMSocketTypeStream);
 			auto s = shared_from_this ();
 			newSocket->GetSocket ().async_connect (ep,
-				[s, newSocket, stream](const boost::system::error_code& ecode)
+				[s, newSocket, stream, ep](const boost::system::error_code& ecode)
 				{
 					if (!ecode)
 					{
+						newSocket->m_Peer = ep.address ().to_string () + ":" + std::to_string (ep.port ());
 						s->m_Owner.AddSocket (newSocket);
 						newSocket->Receive ();
 						newSocket->m_Stream = stream;
@@ -1595,10 +1629,8 @@ namespace client
 		// TODO: implement datagrams
 	}
 
-	SAMBridge::SAMBridge (const std::string& address, uint16_t portTCP, uint16_t portUDP, bool singleThread):
+	SAMBridge::SAMBridge (const std::string& address, uint16_t portTCP, uint16_t portUDP, const std::string& localSocket, bool singleThread):
 		RunnableService ("SAM"), m_IsSingleThread (singleThread),
-		m_Acceptor (GetIOService (), boost::asio::ip::tcp::endpoint(boost::asio::ip::make_address(address), portTCP)),
-		m_DatagramEndpoint (boost::asio::ip::make_address(address), (!portUDP) ? portTCP-1 : portUDP), m_DatagramSocket (GetIOService (), m_DatagramEndpoint),
 		m_SignatureTypes
 		{
 			{"DSA_SHA1", i2p::data::SIGNING_KEY_TYPE_DSA_SHA1},
@@ -1611,11 +1643,21 @@ namespace client
 			{"RedDSA_SHA512_Ed25519", i2p::data::SIGNING_KEY_TYPE_REDDSA_SHA512_ED25519},
 		}
 	{
-		// For external applications parsing the log to detect binding
-		// succeeded on the given endpoint. Note this is mainly useful when
-		// binding to the "random available" port 0.
-		boost::asio::ip::tcp::endpoint ep = m_Acceptor.local_endpoint();
-		LogPrint (eLogInfo, "SAM: Bridge bound to TCP endpoint ", ep);
+		if (localSocket.empty ())
+		{
+			m_Acceptor = std::make_unique<TCPAcceptor> (GetIOService (),
+				boost::asio::ip::tcp::endpoint (boost::asio::ip::make_address (address), portTCP));
+			m_DatagramEndpoint = boost::asio::ip::udp::endpoint (boost::asio::ip::make_address (address), (!portUDP) ? portTCP-1 : portUDP);
+			m_DatagramSocket = std::make_unique<boost::asio::ip::udp::socket> (GetIOService (), m_DatagramEndpoint);
+		}
+		else
+		{
+#if defined(BOOST_ASIO_HAS_LOCAL_SOCKETS)
+			m_Acceptor = std::make_unique<LocalAcceptor> (GetIOService (), localSocket);
+#else
+			throw std::runtime_error (GetLocalSocketsUnsupportedMessage ());
+#endif
+		}
 	}
 
 	SAMBridge::~SAMBridge ()
@@ -1626,8 +1668,19 @@ namespace client
 
 	void SAMBridge::Start ()
 	{
+		m_Acceptor->Start ();
+		if (m_Acceptor->IsLocal ())
+			LogPrint (eLogInfo, "SAM: Bridge bound to local socket ", m_Acceptor->GetLocalEndpointStr ());
+		else
+		{
+			// For external applications parsing the log to detect binding
+			// succeeded on the given endpoint. Note this is mainly useful when
+			// binding to the "random available" port 0.
+			LogPrint (eLogInfo, "SAM: Bridge bound to TCP endpoint ", m_Acceptor->GetLocalEndpointStr ());
+		}
 		Accept ();
-		ReceiveDatagram ();
+		if (m_DatagramSocket)
+			ReceiveDatagram ();
 		StartIOService ();
 	}
 
@@ -1635,7 +1688,13 @@ namespace client
 	{
 		try
 		{
-			m_Acceptor.cancel ();
+			if (m_Acceptor)
+				m_Acceptor->Stop ();
+			if (m_DatagramSocket)
+			{
+				boost::system::error_code ignored;
+				m_DatagramSocket->close (ignored);
+			}
 		}
 		catch (const std::exception& ex)
 		{
@@ -1655,9 +1714,11 @@ namespace client
 
 	void SAMBridge::Accept ()
 	{
-		auto newSocket = std::make_shared<SAMSocket>(*this);
-		m_Acceptor.async_accept (newSocket->GetSocket(), std::bind (&SAMBridge::HandleAccept, this,
-			std::placeholders::_1, newSocket));
+		m_Acceptor->AsyncAccept (
+			[this](const boost::system::error_code& ecode, AcceptedConnection conn)
+			{
+				HandleAccept (ecode, std::move (conn));
+			});
 	}
 
 	void SAMBridge::AddSocket(std::shared_ptr<SAMSocket> socket)
@@ -1672,22 +1733,16 @@ namespace client
 		m_OpenSockets.remove_if([socket](const std::shared_ptr<SAMSocket> & item) -> bool { return item == socket; });
 	}
 
-	void SAMBridge::HandleAccept(const boost::system::error_code& ecode, std::shared_ptr<SAMSocket> socket)
+	void SAMBridge::HandleAccept(const boost::system::error_code& ecode, AcceptedConnection&& conn)
 	{
-		if (!ecode)
+		if (!ecode && conn.SocketPtr)
 		{
-			boost::system::error_code ec;
-			auto ep = socket->GetSocket ().remote_endpoint (ec);
-			if (!ec)
-			{
-				LogPrint (eLogDebug, "SAM: New connection from ", ep);
-				AddSocket (socket);
-				socket->ReceiveHandshake ();
-			}
-			else
-				LogPrint (eLogError, "SAM: Incoming connection error: ", ec.message ());
+			LogPrint (eLogDebug, "SAM: New connection from ", conn.Peer);
+			auto socket = std::make_shared<SAMSocket> (*this, std::move (conn));
+			AddSocket (socket);
+			socket->ReceiveHandshake ();
 		}
-		else
+		else if (ecode != boost::asio::error::operation_aborted)
 			LogPrint (eLogError, "SAM: Accept error: ", ecode.message ());
 
 		if (ecode != boost::asio::error::operation_aborted)
@@ -1830,12 +1885,14 @@ namespace client
 
 	void SAMBridge::SendTo (const std::vector<boost::asio::const_buffer>& bufs, const boost::asio::ip::udp::endpoint& ep)
 	{
-		m_DatagramSocket.send_to (bufs, ep);
+		if (m_DatagramSocket)
+			m_DatagramSocket->send_to (bufs, ep);
 	}
 
 	void SAMBridge::ReceiveDatagram ()
 	{
-		m_DatagramSocket.async_receive_from (
+		if (!m_DatagramSocket) return;
+		m_DatagramSocket->async_receive_from (
 			boost::asio::buffer (m_DatagramReceiveBuffer, i2p::datagram::MAX_DATAGRAM_SIZE),
 			m_SenderEndpoint,
 			std::bind (&SAMBridge::HandleReceivedDatagram, this, std::placeholders::_1, std::placeholders::_2));
@@ -1913,11 +1970,6 @@ namespace client
 		}
 		// name has been resolved
 		return true;
-	}
-
-	boost::asio::ip::tcp::endpoint SAMBridge::GetAcceptorEndpoint(boost::system::error_code& ec) const
-	{
-		return m_Acceptor.local_endpoint(ec);
 	}
 }
 }

@@ -10,7 +10,13 @@
 #define I2PSERVICE_H__
 
 #include <atomic>
+#include <chrono>
+#include <functional>
 #include <mutex>
+#include <stdexcept>
+#include <string>
+#include <system_error>
+#include <thread>
 #include <unordered_set>
 #include <memory>
 #include <boost/asio.hpp>
@@ -324,6 +330,253 @@ namespace client
 			TCPIPAcceptor (const std::string& address, uint16_t port, std::shared_ptr<ClientDestination> localDestination = nullptr) :
 				ServiceAcceptor (boost::asio::ip::tcp::endpoint (boost::asio::ip::make_address(address), port), localDestination) {}
 	};
+
+	// Removes a local socket file; other file types return std::errc::not_a_socket
+	void RemoveLocalSocketFile (const std::string& path, std::error_code& ec);
+
+	inline const char* GetLocalSocketsUnsupportedMessage ()
+	{
+#if defined(_WIN32)
+		return "Local (UNIX) sockets are not supported on this system (Windows 10 1803+ required)";
+#else
+		return "Local (UNIX) sockets are not supported on this system";
+#endif
+	}
+
+	// Connection accepted over TCP or a local (UNIX) socket
+	struct AcceptedConnection
+	{
+		typedef boost::asio::generic::stream_protocol::socket Socket;
+
+		std::shared_ptr<Socket> SocketPtr; // nullptr on error
+		std::string Peer; // printable remote address, empty on error
+		boost::asio::ip::tcp::endpoint RemoteEndpoint; // meaningful for TCP only
+		bool IsLocal = false;
+	};
+
+	// Acceptor for TCP or local (UNIX) stream sockets
+	class Acceptor
+	{
+		public:
+
+			typedef std::function<void (const boost::system::error_code&, AcceptedConnection)> AcceptHandler;
+
+			Acceptor (boost::asio::io_context& service): m_Service (service) {}
+			virtual ~Acceptor () {}
+
+			virtual void Start () = 0; // bind and listen
+			virtual void Stop () = 0;
+			virtual bool IsLocal () const = 0;
+			virtual std::string GetLocalEndpointStr () const = 0;
+
+			void AsyncAccept (AcceptHandler handler) { DoAccept (std::move (handler)); }
+
+		protected:
+
+			virtual void DoAccept (AcceptHandler handler) = 0;
+
+			boost::asio::io_context& m_Service;
+	};
+
+	class TCPAcceptor: public Acceptor
+	{
+		public:
+
+			TCPAcceptor (boost::asio::io_context& service, const boost::asio::ip::tcp::endpoint& endpoint):
+				Acceptor (service), m_Endpoint (endpoint), m_Acceptor (service) {}
+
+			void Start () override
+			{
+				m_Acceptor.open (m_Endpoint.protocol ());
+				m_Acceptor.bind (m_Endpoint);
+				// update the endpoint in case the port was set to zero
+				m_Endpoint = m_Acceptor.local_endpoint ();
+				m_Acceptor.listen ();
+			}
+
+			void Stop () override
+			{
+				boost::system::error_code ignored;
+				m_Acceptor.close (ignored);
+			}
+
+			bool IsLocal () const override { return false; }
+
+			std::string GetLocalEndpointStr () const override
+			{
+				boost::system::error_code ec;
+				auto ep = m_Acceptor.local_endpoint (ec);
+				if (ec) return {};
+				return ep.address ().to_string () + ":" + std::to_string (ep.port ());
+			}
+
+		private:
+
+			void DoAccept (AcceptHandler handler) override
+			{
+				auto newSocket = std::make_shared<boost::asio::ip::tcp::socket> (m_Service);
+				m_Acceptor.async_accept (*newSocket,
+					[newSocket, handler = std::move (handler)](const boost::system::error_code& ecode)
+					{
+						AcceptedConnection conn;
+						if (!ecode)
+						{
+							boost::system::error_code ec;
+							conn.RemoteEndpoint = newSocket->remote_endpoint (ec);
+							if (ec)
+							{
+								// propagate remote_endpoint error
+								handler (ec, std::move (conn));
+								return;
+							}
+							conn.Peer = conn.RemoteEndpoint.address ().to_string () + ":" + std::to_string (conn.RemoteEndpoint.port ());
+							conn.SocketPtr = std::make_shared<AcceptedConnection::Socket> (std::move (*newSocket));
+						}
+						handler (ecode, std::move (conn));
+					});
+			}
+
+		private:
+
+			boost::asio::ip::tcp::endpoint m_Endpoint;
+			boost::asio::ip::tcp::acceptor m_Acceptor;
+	};
+
+#if defined(BOOST_ASIO_HAS_LOCAL_SOCKETS)
+	class LocalAcceptor: public Acceptor
+	{
+		public:
+
+			LocalAcceptor (boost::asio::io_context& service, const std::string& path):
+				Acceptor (service), m_Path (path), m_Acceptor (service)
+			{
+				// sockaddr_un::sun_path is 108 bytes including the terminating NUL
+				if (m_Path.size () > MAX_LOCAL_SOCKET_PATH_LENGTH)
+					throw std::runtime_error ("Local socket path '" + m_Path + "' is too long: maximum is " +
+						std::to_string (MAX_LOCAL_SOCKET_PATH_LENGTH) + " bytes");
+				try
+				{
+					m_Endpoint = boost::asio::local::stream_protocol::endpoint (m_Path);
+				}
+				catch (const boost::system::system_error& ex)
+				{
+					throw std::runtime_error ("Local socket path '" + m_Path + "' is not valid: " + ex.what ());
+				}
+			}
+
+			void Start () override
+			{
+				boost::system::error_code ec;
+				bool bound = false;
+				for (int attempt = 0; attempt < 5 && !m_IsBound; attempt++)
+				{
+					m_Acceptor.open (m_Endpoint.protocol (), ec);
+					if (ec) break;
+					m_Acceptor.bind (m_Endpoint, ec);
+					if (ec)
+					{
+						boost::system::error_code ignored;
+						m_Acceptor.close (ignored);
+						if (ec != boost::asio::error::address_in_use)
+							break;
+						if (attempt == 0)
+						{
+							// Distinguish a live bridge from a stale socket file
+							boost::asio::local::stream_protocol::socket probe (m_Service);
+							boost::system::error_code probeError;
+							probe.connect (m_Endpoint, probeError);
+							boost::system::error_code ignored;
+							probe.close (ignored);
+							if (!probeError)
+								throw std::runtime_error ("Local socket " + m_Path + " is already in use");
+						}
+						// The previous process might also still be shutting down
+						std::error_code fsError;
+						RemoveLocalSocketFile (m_Path, fsError);
+						if (fsError)
+						{
+							if (fsError == std::errc::not_a_socket)
+								throw std::runtime_error ("Local socket path " + m_Path + " exists and is not a socket");
+							throw std::runtime_error ("Cannot remove stale local socket " + m_Path + ": " + fsError.message ());
+						}
+						if (attempt == 0)
+							LogPrint (eLogWarning, "LocalAcceptor: Removing stale local socket ", m_Path);
+						std::this_thread::sleep_for (std::chrono::milliseconds (200));
+						continue;
+					}
+					bound = true;
+					m_Acceptor.listen (boost::asio::socket_base::max_listen_connections, ec);
+					if (!ec)
+						m_IsBound = true;
+					else
+					{
+						boost::system::error_code ignored;
+						m_Acceptor.close (ignored);
+					}
+					break;
+				}
+				if (!m_IsBound)
+				{
+					if (bound)
+					{
+						std::error_code fsError;
+						RemoveLocalSocketFile (m_Path, fsError);
+					}
+					if (ec == boost::asio::error::address_family_not_supported || ec == boost::asio::error::operation_not_supported)
+						throw std::runtime_error (GetLocalSocketsUnsupportedMessage ());
+					throw boost::system::system_error (ec, "Cannot bind local socket " + m_Path);
+				}
+			}
+
+			void Stop () override
+			{
+				boost::system::error_code ignored;
+				m_Acceptor.close (ignored);
+				if (m_IsBound)
+				{
+					std::error_code fsError;
+					RemoveLocalSocketFile (m_Path, fsError);
+					if (fsError == std::errc::not_a_socket)
+						LogPrint (eLogError, "LocalAcceptor: Refusing to remove ", m_Path, ": not a local socket");
+					else if (fsError)
+						LogPrint (eLogError, "LocalAcceptor: Can't remove local socket ", m_Path, ": ", fsError.message ());
+					m_IsBound = false;
+				}
+			}
+
+			bool IsLocal () const override { return true; }
+
+			std::string GetLocalEndpointStr () const override { return m_Path; }
+
+		private:
+
+			void DoAccept (AcceptHandler handler) override
+			{
+				auto newSocket = std::make_shared<boost::asio::local::stream_protocol::socket> (m_Service);
+				m_Acceptor.async_accept (*newSocket,
+					[this, newSocket, handler = std::move (handler)](const boost::system::error_code& ecode)
+					{
+						AcceptedConnection conn;
+						if (!ecode)
+						{
+							conn.IsLocal = true;
+							conn.Peer = "unix:" + m_Path;
+							conn.SocketPtr = std::make_shared<AcceptedConnection::Socket> (std::move (*newSocket));
+						}
+						handler (ecode, std::move (conn));
+					});
+			}
+
+		private:
+
+			static constexpr size_t MAX_LOCAL_SOCKET_PATH_LENGTH = 107;
+
+			std::string m_Path;
+			boost::asio::local::stream_protocol::endpoint m_Endpoint;
+			boost::asio::local::stream_protocol::acceptor m_Acceptor;
+			bool m_IsBound = false;
+	};
+#endif
 }
 }
 

@@ -11,12 +11,64 @@
 #include "ClientContext.h"
 #include "I2PService.h"
 #include <boost/asio/error.hpp>
+#include <filesystem>
+#ifdef _WIN32
+#include <windows.h>
+#ifndef IO_REPARSE_TAG_AF_UNIX
+#define IO_REPARSE_TAG_AF_UNIX 0x80000023L
+#endif
+#endif
 
 namespace i2p
 {
 namespace client
 {
 	static const i2p::data::SigningKeyType I2P_SERVICE_DEFAULT_KEY_TYPE = i2p::data::SIGNING_KEY_TYPE_EDDSA_SHA512_ED25519;
+
+	void RemoveLocalSocketFile (const std::string& path, std::error_code& ec)
+	{
+#ifdef _WIN32
+		// Only remove AF_UNIX reparse points; std::filesystem can't see them
+		std::filesystem::path p { std::u8string (path.begin (), path.end ()) };
+		WIN32_FIND_DATAW data;
+		HANDLE handle = FindFirstFileW (p.c_str (), &data);
+		if (handle == INVALID_HANDLE_VALUE)
+		{
+			auto error = GetLastError ();
+			if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+				ec.assign (error, std::system_category ());
+			return;
+		}
+		FindClose (handle);
+		if ((data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0 ||
+			data.dwReserved0 != IO_REPARSE_TAG_AF_UNIX)
+		{
+			ec = std::make_error_code (std::errc::not_a_socket);
+			return;
+		}
+		if (!DeleteFileW (p.c_str ()))
+		{
+			auto error = GetLastError ();
+			if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+				ec.assign (error, std::system_category ());
+		}
+#else
+		std::error_code statusError;
+		auto status = std::filesystem::symlink_status (path, statusError);
+		if (statusError)
+		{
+			if (statusError != std::errc::no_such_file_or_directory)
+				ec = statusError;
+			return;
+		}
+		if (!std::filesystem::is_socket (status))
+		{
+			ec = std::make_error_code (std::errc::not_a_socket);
+			return;
+		}
+		std::filesystem::remove (path, ec);
+#endif
+	}
 
 	I2PService::I2PService (std::shared_ptr<ClientDestination> localDestination):
 		m_LocalDestination (localDestination ? localDestination :

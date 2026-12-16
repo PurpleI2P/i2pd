@@ -58,11 +58,16 @@ namespace fs
 
 	std::string GetUTF8DataDir ()
 	{
+		return PathToUTF8 (dataDir);
+	}
+
+	std::string PathToUTF8 (const std::filesystem::path& path)
+	{
 #ifdef _WIN32
-		std::u8string u8 = dataDir.u8string ();
+		std::u8string u8 = path.u8string ();
 		return { u8.begin (), u8.end () };
 #else
-		return dataDir.string (); // linux, osx, android uses UTF-8 by default
+		return path.string (); // linux, osx, android use UTF-8 by default
 #endif
 	}
 
