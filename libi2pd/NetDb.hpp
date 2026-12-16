@@ -83,10 +83,10 @@ namespace data
 			void Start ();
 			void Stop ();
 
-			std::shared_ptr<const RouterInfo> AddRouterInfo (const uint8_t * buf, int len);
-			bool AddRouterInfo (const IdentHash& ident, const uint8_t * buf, int len);
-			bool AddLeaseSet (const IdentHash& ident, const uint8_t * buf, int len);
-			bool AddLeaseSet2 (const IdentHash& ident, const uint8_t * buf, int len, uint8_t storeType);
+			std::shared_ptr<const RouterInfo> AddRouterInfo (const uint8_t * buf, size_t len);
+			bool AddRouterInfo (const IdentHash& ident, const uint8_t * buf, size_t len);
+			bool AddLeaseSet (const IdentHash& ident, const uint8_t * buf, size_t len);
+			bool AddLeaseSet2 (const IdentHash& ident, const uint8_t * buf, size_t len, uint8_t storeType);
 			std::shared_ptr<RouterInfo> FindRouter (const IdentHash& ident) const;
 			std::shared_ptr<LeaseSet> FindLeaseSet (const IdentHash& destination) const;
 			std::shared_ptr<RouterProfile> FindRouterProfile (const IdentHash& ident) const;
@@ -166,8 +166,8 @@ namespace data
 
 			void ReseedFromFloodfill(const RouterInfo & ri, int numRouters = 40, int numFloodfills = 20);
 
-			std::shared_ptr<const RouterInfo> AddRouterInfo (const uint8_t * buf, int len, bool& updated);
-			std::shared_ptr<const RouterInfo> AddRouterInfo (const IdentHash& ident, const uint8_t * buf, int len, bool& updated);
+			std::shared_ptr<const RouterInfo> AddRouterInfo (const uint8_t * buf, size_t len, bool& updated);
+			std::shared_ptr<const RouterInfo> AddRouterInfo (const IdentHash& ident, const uint8_t * buf, size_t len, bool& updated);
 
 			template<typename Filter>
 			std::shared_ptr<const RouterInfo> GetRandomRouter (Filter filter) const;

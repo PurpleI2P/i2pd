@@ -229,13 +229,13 @@ namespace data
 		}
 	}
 
-	std::shared_ptr<const RouterInfo> NetDb::AddRouterInfo (const uint8_t * buf, int len)
+	std::shared_ptr<const RouterInfo> NetDb::AddRouterInfo (const uint8_t * buf, size_t len)
 	{
 		bool updated;
 		return AddRouterInfo (buf, len, updated);
 	}
 
-	std::shared_ptr<const RouterInfo> NetDb::AddRouterInfo (const uint8_t * buf, int len, bool& updated)
+	std::shared_ptr<const RouterInfo> NetDb::AddRouterInfo (const uint8_t * buf, size_t len, bool& updated)
 	{
 		IdentityEx identity;
 		if (identity.FromBuffer (buf, len))
@@ -244,7 +244,7 @@ namespace data
 		return nullptr;
 	}
 
-	bool NetDb::AddRouterInfo (const IdentHash& ident, const uint8_t * buf, int len)
+	bool NetDb::AddRouterInfo (const IdentHash& ident, const uint8_t * buf, size_t len)
 	{
 		bool updated;
 		if (!AddRouterInfo (ident, buf, len, updated))
@@ -252,7 +252,7 @@ namespace data
 		return updated;
 	}
 
-	std::shared_ptr<const RouterInfo> NetDb::AddRouterInfo (const IdentHash& ident, const uint8_t * buf, int len, bool& updated)
+	std::shared_ptr<const RouterInfo> NetDb::AddRouterInfo (const IdentHash& ident, const uint8_t * buf, size_t len, bool& updated)
 	{
 		updated = true;
 		auto r = FindRouter (ident);
@@ -360,7 +360,7 @@ namespace data
 		return r;
 	}
 
-	bool NetDb::AddLeaseSet (const IdentHash& ident, const uint8_t * buf, int len)
+	bool NetDb::AddLeaseSet (const IdentHash& ident, const uint8_t * buf, size_t len)
 	{
 		std::lock_guard<std::mutex> lock(m_LeaseSetsMutex);
 		bool updated = false;
@@ -371,6 +371,11 @@ namespace data
 			uint64_t expires;
 			if(LeaseSetBufferValidate(buf, len, expires))
 			{
+				if (it->second->GetIdentHash () != ident)
+				{
+					LogPrint (eLogError, "NetDb: Updated LeaseSet key ", ident, " doesn't match ident hash ", it->second->GetIdentHash ());
+					return false;
+				}
 				if(it->second->GetExpirationTime() < expires)
 				{
 					it->second->Update (buf, len, nullptr, false); // signature is verified already
@@ -389,6 +394,11 @@ namespace data
 			auto leaseSet = std::make_shared<LeaseSet> (buf, len, false); // we don't need leases in netdb
 			if (leaseSet->IsValid ())
 			{
+				if (leaseSet->GetIdentHash () != ident)
+				{
+					LogPrint (eLogError, "NetDb: LeaseSet key ", ident, " doesn't match ident hash ", leaseSet->GetIdentHash ());
+					return false;
+				}
 				if (CheckLogLevel (eLogInfo))
 					LogPrint (eLogInfo, "NetDb: LeaseSet added: ", ident.ToBase32());
 				m_LeaseSets[ident] = leaseSet;
@@ -400,11 +410,31 @@ namespace data
 		return updated;
 	}
 
-	bool NetDb::AddLeaseSet2 (const IdentHash& ident, const uint8_t * buf, int len, uint8_t storeType)
+	bool NetDb::AddLeaseSet2 (const IdentHash& ident, const uint8_t * buf, size_t len, uint8_t storeType)
 	{
 		auto leaseSet = std::make_shared<LeaseSet2> (storeType, buf, len, false); // we don't need leases in netdb
 		if (leaseSet->IsValid ())
 		{
+			if (storeType == NETDB_STORE_TYPE_STANDARD_LEASESET2)
+			{
+				if (leaseSet->GetIdentHash () != ident)
+				{
+					LogPrint (eLogError, "NetDb: LeaseSet2 key ", ident, " doesn't match ident hash ", leaseSet->GetIdentHash ());
+					return false;
+				}
+			}
+			else if (storeType == NETDB_STORE_TYPE_ENCRYPTED_LEASESET2)
+			{
+				IdentHash hash;
+				if (len >= i2p::crypto::EDDSA25519_PUBLIC_KEY_LENGTH + 2)
+					SHA256 (buf, i2p::crypto::EDDSA25519_PUBLIC_KEY_LENGTH + 2, hash); // assume RedDSA TODO: calculate actual key length
+				if (hash != ident)
+				{
+					LogPrint (eLogError, "NetDb: Encrypted LeaseSet2 key ", ident, " doesn't match blinded key");
+					return false;
+				}
+			}
+
 			std::lock_guard<std::mutex> lock(m_LeaseSetsMutex);
 			auto it = m_LeaseSets.find(ident);
 			if (it == m_LeaseSets.end () || it->second->GetStoreType () != storeType ||
