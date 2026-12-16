@@ -46,7 +46,10 @@ LDLIBS += \
 	-lbcrypt
 
 ifneq ($(findstring g++,$(CXX)),)
-	LDLIBS += -lquadmath
+	CXXVER := $(shell $(CXX) --version)
+	ifeq ($(findstring clang,$(CXXVER)),)
+		LDLIBS += -lquadmath
+	endif
 endif
 
 ifeq ($(USE_WIN32_APP), yes)
