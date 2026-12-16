@@ -1148,6 +1148,14 @@ namespace http {
 					s << "<div class=\"listitem\"><a href=\"" << webroot << "?page=" << HTTP_PAGE_LOCAL_DESTINATION << "&b32=" << ident.ToBase32 () << "\">";
 					s << it.second->GetName () << "</a> &#8656; ";
 					s << i2p::client::context.GetAddressBook ().ToAddress(ident);
+					auto dest = it.second->GetRemoteDestination (); // local endpoint and target destination, issue #1877
+					if (!dest.empty ())
+					{
+						s << " (" << it.first.address ().to_string () << ":" << it.first.port () << " &#8658; " << dest;
+						if (it.second->GetRemoteDestinationPort ())
+							s << ":" << it.second->GetRemoteDestinationPort ();
+						s << ")";
+					}
 					s << "</div>\r\n"<< std::endl;
 				}
 			}

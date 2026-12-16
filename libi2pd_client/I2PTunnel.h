@@ -176,6 +176,8 @@ namespace client
 			void Stop () override;
 
 			const char* GetName() const override { return m_Name.c_str (); }
+			std::string GetRemoteDestination () const override;
+			uint16_t GetRemoteDestinationPort () const override { return m_DestinationPort; }
 			void SetKeepAliveInterval (uint32_t keepAliveInterval);
 
 		private:
