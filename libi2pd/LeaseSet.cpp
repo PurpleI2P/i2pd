@@ -495,6 +495,7 @@ namespace data
 	void LeaseSet2::ReadFromBufferEncrypted (const uint8_t * buf, size_t len,
 		std::shared_ptr<const BlindedPublicKey> key, std::shared_ptr<LocalDestination> dest, const uint8_t * secret)
 	{
+		SetIsValid (false);
 		size_t offset = 0;
 		// blinded key
 		if (len < 2) return;
