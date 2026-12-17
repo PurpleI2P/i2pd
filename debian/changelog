@@ -1,6 +1,8 @@
 i2pd (3.0.0+git20261217-1+deb13u7) trixie; urgency=medium
 
-  * Synced with upstream PurpleI2P/i2pd openssl (0c83c8e5, 16 commits):
+  * Synced with upstream PurpleI2P/i2pd openssl (c7c422cd, 19 commits):
+    - NetDb: reject DatabaseStore whose key doesn't match the LeaseSet ident
+      or blinded key; encrypted LeaseSets invalid until signature is verified
     - SAM: optional local (UNIX) socket, sam.socket (off by default,
       STREAM sessions only)
     - Log: messages printed before the logger starts are kept; intrusive
