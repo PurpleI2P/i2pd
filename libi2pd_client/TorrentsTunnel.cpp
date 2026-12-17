@@ -1035,9 +1035,14 @@ namespace torrents
 		if (!torrent || torrent->IsComplete ()) return;
 		if (!newPeers.empty ())
 		{
+			int numPeersToConnect = 0;
 			for (const auto& it: newPeers)
 				if (!torrent->IsConnectedToPeer (it))
+				{
 					ConnectToPeer (torrent, it, origin);
+					numPeersToConnect++;
+					if (numPeersToConnect > MAX_NUM_PEERS_TO_CONNECT) break;
+				}
 		}
 	}
 
