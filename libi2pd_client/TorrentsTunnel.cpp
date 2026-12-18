@@ -1020,13 +1020,18 @@ namespace torrents
 	size_t TorrentsTunnel::ConnectToPeers (std::shared_ptr<Torrent> torrent, size_t trackerID)
 	{
 		if (!torrent || torrent->IsComplete ()) return 0;
+		int numPeersToConnect = 0;
 		auto peersToConnect = torrent->GetNonConnectedPeers (trackerID);
 		if (!peersToConnect.empty ())
 		{
 			for (const auto& it: peersToConnect)
+			{
 				ConnectToPeer (torrent, it, ePeerConnectionOriginTracker);
+				numPeersToConnect++;
+				if (numPeersToConnect > MAX_NUM_PEERS_TO_CONNECT) break;
+			}
 		}
-		return peersToConnect.size ();
+		return numPeersToConnect;
 	}
 
 	void TorrentsTunnel::ConnectToNewPeers (std::shared_ptr<Torrent> torrent,
