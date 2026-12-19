@@ -5,7 +5,8 @@
 #   PKGBUILDs with Windows XP compatible settings. Built packages are kept in
 #   $WINXP_PKG_DIR (one subdirectory per package and version), so the directory
 #   can be cached between CI runs and only changed packages are rebuilt.
-# - Boost and miniupnpc are built from source as static libraries.
+# - Boost and miniupnpc are built from source as static libraries by
+#   build-boost-miniupnpc.sh with WINXP=yes.
 #
 # Usage: build-winxp-deps.sh <command>
 #   cache-key    print a short key describing the current package set
@@ -15,6 +16,7 @@
 #   all          packages + boost
 set -euo pipefail
 
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 WINXP_PKG_DIR=${WINXP_PKG_DIR:-$PWD/winxp-pkgs}
 WORK_DIR=$(cygpath -u "${RUNNER_TEMP:-/tmp}")/winxp-build
 
@@ -23,11 +25,6 @@ PACKAGES="headers crt winpthreads openssl"
 
 # Bump a revision when the way a package is patched changes, to rebuild it
 declare -A PKG_REV=([headers]=1 [crt]=1 [winpthreads]=2 [openssl]=3)
-
-BOOST_VERSION=1.85.0
-BOOST_SHA256=be0d91732d5b0cc6fbb275c7939974457e79b54d6f07ce2e3dfdd68bef883b0b
-MINIUPNPC_VERSION=2.3.3
-MINIUPNPC_SHA256=d52a0afa614ad6c088cc9ddff1ae7d29c8c595ac5fdd321170a05f41e634bd1a
 
 # Functions that are imported by Windows 7+ builds but are missing on Windows XP
 XP_MISSING_IMPORTS='wcscpy_s|GetProcessGroupAffinity|GetThreadGroupAffinity|SetThreadGroupAffinity|GetTickCount64|InitializeSRWLock|InitializeConditionVariable|InitOnceExecuteOnce|inet_pton|inet_ntop'
@@ -113,33 +110,7 @@ cmd_packages() {
 }
 
 cmd_boost() {
-  mkdir -p "$WORK_DIR"
-  cd "$WORK_DIR"
-
-  curl -fsSL -o boost.tar.gz "https://archives.boost.io/release/$BOOST_VERSION/source/boost_${BOOST_VERSION//./_}.tar.gz"
-  echo "$BOOST_SHA256  boost.tar.gz" | sha256sum -c -
-  tar xzf boost.tar.gz
-  (
-    cd "boost_${BOOST_VERSION//./_}"
-    ./bootstrap.sh --with-toolset=gcc
-    ./b2 -j"$(nproc)" toolset=gcc target-os=windows threadapi=win32 address-model=32 architecture=x86 \
-      link=static threading=multi variant=release --layout=system \
-      --with-filesystem --with-program_options --with-json --with-url stage
-    cp -r boost "$MINGW_PREFIX/include/"
-    # Makefile.mingw links the MSYS2 library names with the -mt suffix
-    for lib in filesystem program_options json url; do
-      cp "stage/lib/libboost_$lib.a" "$MINGW_PREFIX/lib/libboost_$lib-mt.a"
-    done
-  )
-
-  curl -fsSL -o miniupnpc.tar.gz "https://github.com/miniupnp/miniupnp/releases/download/miniupnpc_${MINIUPNPC_VERSION//./_}/miniupnpc-$MINIUPNPC_VERSION.tar.gz"
-  echo "$MINIUPNPC_SHA256  miniupnpc.tar.gz" | sha256sum -c -
-  tar xzf miniupnpc.tar.gz
-  cmake -S "miniupnpc-$MINIUPNPC_VERSION" -B miniupnpc-build -G Ninja \
-    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$MINGW_PREFIX" \
-    -DUPNPC_BUILD_SHARED=OFF -DUPNPC_BUILD_TESTS=OFF -DUPNPC_BUILD_SAMPLE=OFF
-  cmake --build miniupnpc-build
-  cmake --install miniupnpc-build
+  WINXP=yes bash "$SCRIPT_DIR/build-boost-miniupnpc.sh"
 }
 
 cmd_check() {
