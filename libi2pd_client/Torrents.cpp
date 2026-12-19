@@ -2263,6 +2263,7 @@ namespace torrents
 							for (auto& it: fragments)
 								if (!piece.Dump (std::move (it)))
 								{
+									torrent->SetError (eTorrentErrorFilesystemError);
 									saved = false;
 									break;
 								}
@@ -2455,7 +2456,11 @@ namespace torrents
 							for (auto& it: fragments)
 							{
 								if (!piece.Load (std::move (it)))
+								{
+									torrent->SetError (eTorrentErrorFilesystemError);
 									loaded = false;
+									break;
+								}
 							}
 							if (loaded && !piece.VerifyHash ())
 							{

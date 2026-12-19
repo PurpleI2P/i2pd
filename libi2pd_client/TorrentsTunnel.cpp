@@ -1202,8 +1202,10 @@ namespace torrents
 							if (!it.second->IsComplete ())
 								VerifyAndCompleteTorrent (it.second);
 						}
-						else
+						else if (it.second->GetError () == eTorrentErrorNoError)
 							UpdatePeersPerPiece (it.second);
+						else
+							StopTorrent (it.second);
 					}
 					boost::asio::post (GetDiskIOService (), [torrent = it.second, ts]()
 					{
