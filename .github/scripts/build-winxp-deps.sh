@@ -22,7 +22,7 @@ WORK_DIR=$(cygpath -u "${RUNNER_TEMP:-/tmp}")/winxp-build
 PACKAGES="headers crt winpthreads openssl"
 
 # Bump a revision when the way a package is patched changes, to rebuild it
-declare -A PKG_REV=([headers]=1 [crt]=1 [winpthreads]=2 [openssl]=2)
+declare -A PKG_REV=([headers]=1 [crt]=1 [winpthreads]=2 [openssl]=3)
 
 BOOST_VERSION=1.85.0
 BOOST_SHA256=be0d91732d5b0cc6fbb275c7939974457e79b54d6f07ce2e3dfdd68bef883b0b
@@ -30,7 +30,7 @@ MINIUPNPC_VERSION=2.3.3
 MINIUPNPC_SHA256=d52a0afa614ad6c088cc9ddff1ae7d29c8c595ac5fdd321170a05f41e634bd1a
 
 # Functions that are imported by Windows 7+ builds but are missing on Windows XP
-XP_MISSING_IMPORTS='wcscpy_s|GetProcessGroupAffinity|GetThreadGroupAffinity|SetThreadGroupAffinity|GetTickCount64|InitializeSRWLock|InitializeConditionVariable|InitOnceExecuteOnce'
+XP_MISSING_IMPORTS='wcscpy_s|GetProcessGroupAffinity|GetThreadGroupAffinity|SetThreadGroupAffinity|GetTickCount64|InitializeSRWLock|InitializeConditionVariable|InitOnceExecuteOnce|inet_pton|inet_ntop'
 
 pkg_version() {
   pacman -Si "mingw-w64-i686-$1" | grep -Po '^Version\s*: \K.+'
@@ -68,9 +68,10 @@ patch_winpthreads() {
 }
 
 patch_openssl() {
-  # ms/uplink.c imports msvcrt.dll!wcscpy_s, which Windows XP does not have
-  sed -i 's/^    shared \\$/    shared no-uplink \\/' PKGBUILD
-  grep -q '^    shared no-uplink \\$' PKGBUILD
+  # no-uplink: ms/uplink.c imports msvcrt.dll!wcscpy_s, which Windows XP does not have
+  # no-tests: the test suite uses inet_pton, which is declared only for Vista and newer
+  sed -i 's/^    shared \\$/    shared no-uplink no-tests \\/' PKGBUILD
+  grep -q '^    shared no-uplink no-tests \\$' PKGBUILD
   curl -fsSL https://openssl-library.org/source/pubkeys.asc | gpg --import
 }
 
