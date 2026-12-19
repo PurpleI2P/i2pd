@@ -6,6 +6,8 @@ on:
     - '*'
     paths:
     - .github/workflows/build-windows.yml
+    - .github/scripts/build-boost-miniupnpc.sh
+    - .github/scripts/build-winxp-deps.sh
     - build/CMakeLists.txt
     - build/cmake_modules/**
     - daemon/**
