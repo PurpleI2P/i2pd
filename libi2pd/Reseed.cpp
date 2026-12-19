@@ -180,7 +180,7 @@ namespace data
 		}
 	}
 
-	int Reseeder::ProcessSU3File (const char * filename)
+	int Reseeder::ProcessSU3File (const std::filesystem::path& filename)
 	{
 		std::ifstream s(filename, std::ifstream::binary);
 		if (s.is_open ())
@@ -192,7 +192,7 @@ namespace data
 		}
 	}
 
-	int Reseeder::ProcessZIPFile (const char * filename)
+	int Reseeder::ProcessZIPFile (const std::filesystem::path& filename)
 	{
 		std::ifstream s(filename, std::ifstream::binary);
 		if (s.is_open ())

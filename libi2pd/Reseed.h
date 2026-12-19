@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <filesystem>
 #include <boost/asio.hpp>
 #include "Identity.h"
 #include "Crypto.h"
@@ -39,8 +40,8 @@ namespace data
 			~Reseeder();
 			void Bootstrap ();
 			int ReseedFromServers ();
-			int ProcessSU3File (const char * filename);
-			int ProcessZIPFile (const char * filename);
+			int ProcessSU3File (const std::filesystem::path& filename);
+			int ProcessZIPFile (const std::filesystem::path& filename);
 
 			void LoadCertificates ();
 

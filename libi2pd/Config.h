@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2013-2020, The PurpleI2P Project
+* Copyright (c) 2013-2026, The PurpleI2P Project
 *
 * This file is part of Purple i2pd project and licensed under BSD3
 *
@@ -10,6 +10,7 @@
 #define CONFIG_H
 
 #include <string>
+#include <filesystem>
 #include <boost/program_options/options_description.hpp>
 #include <boost/program_options/variables_map.hpp>
 
@@ -64,7 +65,7 @@ namespace config {
 	 *
 	 * Other exceptions will be passed to higher level.
 	 */
-	void ParseConfig(const std::string& path);
+	void ParseConfig(const std::filesystem::path& path);
 
 	/**
 	 * @brief Used to combine options from cmdline, config and default values
