@@ -60,20 +60,20 @@ namespace data
 		if (su3FileName.length() > 0) // bootstrap from SU3 file or URL
 		{
 			int num;
-			if (su3FileName.length() > 8 && su3FileName.substr(0, 8) == "https://")
+			if (su3FileName.length() > 8 && su3FileName.starts_with ("https://"))
 			{
 				num = ReseedFromSU3Url (su3FileName); // from https URL
 			}
 			else
 			{
-				num = ProcessSU3File (su3FileName.c_str ());
+				num = ProcessSU3File (su3FileName);
 			}
 			if (num == 0)
 				LogPrint (eLogWarning, "Reseed: Failed to reseed from ", su3FileName);
 		}
 		else if (zipFileName.length() > 0) // bootstrap from ZIP file
 		{
-			int num = ProcessZIPFile (zipFileName.c_str ());
+			int num = ProcessZIPFile (zipFileName);
 			if (num == 0)
 				LogPrint (eLogWarning, "Reseed: Failed to reseed from ", zipFileName);
 		}
