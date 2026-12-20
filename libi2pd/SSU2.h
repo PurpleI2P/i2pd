@@ -152,6 +152,10 @@ namespace transport
 			void SetVersion (int version);
             int GetVersion () const { return m_Version; }
 
+			// returns true if our external address reported by a peer may be applied
+			bool ConfirmExternalAddress (const i2p::data::IdentHash& reporter,
+				const boost::asio::ip::address& reporterAddress, const boost::asio::ip::address& reported);
+
 		private:
 
 			boost::asio::ip::udp::socket& OpenSocket (const boost::asio::ip::udp::endpoint& localEndpoint);
@@ -229,6 +233,16 @@ namespace transport
 			i2p::crypto::ChaCha20Context m_ChaCha20;
 			bool m_IsForcedFirewalled4, m_IsForcedFirewalled6;
 			int m_Version;
+
+			// external address change requires confirmation by a second, unrelated router
+			struct ExternalAddressVote
+			{
+				i2p::data::IdentHash reporter;
+				boost::asio::ip::address reporterAddress, reported;
+				bool isSet = false;
+			};
+			ExternalAddressVote m_ExternalAddressVoteV4, m_ExternalAddressVoteV6;
+			std::mutex m_ExternalAddressVoteMutex;
 
 			// proxy
 			bool m_IsThroughProxy;

@@ -1557,6 +1557,58 @@ namespace transport
 		m_ChaCha20 (msg, msgLen, key, nonce, out);
 	}
 
+	static bool IsSameNetwork (const boost::asio::ip::address& a, const boost::asio::ip::address& b)
+	{
+		if (a.is_v4 () != b.is_v4 ()) return false;
+		if (a.is_v4 ())
+		{
+			auto a4 = a.to_v4 ().to_bytes (), b4 = b.to_v4 ().to_bytes ();
+			return a4[0] == b4[0] && a4[1] == b4[1]; // same /16
+		}
+		auto a6 = a.to_v6 ().to_bytes (), b6 = b.to_v6 ().to_bytes ();
+		return !memcmp (a6.data (), b6.data (), 4); // same /32
+	}
+
+	bool SSU2Server::ConfirmExternalAddress (const i2p::data::IdentHash& reporter,
+		const boost::asio::ip::address& reporterAddress, const boost::asio::ip::address& reported)
+	{
+		bool v4 = reported.is_v4 ();
+		// explicitly configured external address is never overridden by peers
+		std::string host; i2p::config::GetOption ("host", host);
+		if (!host.empty ())
+		{
+			boost::system::error_code ec;
+			auto configured = boost::asio::ip::make_address (host, ec);
+			if (!ec && configured.is_v4 () == v4)
+			{
+				if (configured != reported)
+					LogPrint (eLogInfo, "SSU2: Ignore external address ", reported, " reported by peer, host ", host, " is configured");
+				return false;
+			}
+		}
+		// nothing changes if it's our current address
+		auto addr = i2p::context.GetRouterInfo ().GetSSU2Address (v4);
+		if (addr && addr->host == reported) return true;
+
+		std::lock_guard<std::mutex> l(m_ExternalAddressVoteMutex);
+		auto& vote = v4 ? m_ExternalAddressVoteV4 : m_ExternalAddressVoteV6;
+		if (vote.isSet && vote.reported == reported && vote.reporter != reporter &&
+			!IsSameNetwork (vote.reporterAddress, reporterAddress))
+		{
+			LogPrint (eLogInfo, "SSU2: External address ", reported, " confirmed by two routers");
+			vote.isSet = false;
+			return true;
+		}
+		if (!vote.isSet || vote.reported != reported)
+			LogPrint (eLogInfo, "SSU2: External address ", reported, " reported by ", reporterAddress, ", waiting for confirmation");
+		// first or unconfirmed report, remember it
+		vote.reporter = reporter;
+		vote.reporterAddress = reporterAddress;
+		vote.reported = reported;
+		vote.isSet = true;
+		return false;
+	}
+
 	void SSU2Server::SetVersion (int version)
 	{
 #if OPENSSL_PQ

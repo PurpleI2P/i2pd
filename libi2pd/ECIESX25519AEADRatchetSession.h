@@ -41,6 +41,8 @@ namespace garlic
 	const int ECIESX25519_MIN_NUM_GENERATED_TAGS = 24;
 	const int ECIESX25519_MAX_NUM_GENERATED_TAGS = 800;
 	const int ECIESX25519_NSR_NUM_GENERATED_TAGS = 12;
+	const int ECIESX25519_MAX_NUM_NEXT_KEY_BLOCKS = 2; // per message, forward and reverse
+	const int ECIESX25519_PENDING_NEXT_TAGSET_TIMEOUT = 180; // in seconds, new forward key is ignored until then if previous is not used yet
 
 	const size_t ECIESX25519_OPTIMAL_PAYLOAD_SIZE = 1912; // 1912 = 1956 /* to fit 2 tunnel messages */
 	// - 16 /* I2NP header */ - 16 /* poly hash */ - 8 /* tag */ - 4 /* garlic length */
@@ -252,6 +254,8 @@ namespace garlic
 			std::list<std::pair<uint16_t, int> > m_AckRequests; // incoming (tagsetid, index)
 			bool m_SendReverseKey = false, m_SendForwardKey = false, m_IsTerminated = false;
 			std::unique_ptr<DHRatchet> m_NextReceiveRatchet, m_NextSendRatchet;
+			std::weak_ptr<ReceiveRatchetTagSet> m_PendingNextReceiveTagset; // created by forward next key, but no message received on it yet
+			uint64_t m_PendingNextReceiveTagsetTimestamp = 0; // in seconds
 
 			uint64_t m_LastAckRequestSendTime = 0; // milliseconds
 			uint32_t m_AckRequestMsgID = 0;
