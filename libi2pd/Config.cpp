@@ -495,9 +495,9 @@ namespace config {
 		}
 	}
 
-	void ParseConfig(const std::string& path)
+	void ParseConfig(const std::filesystem::path& path)
 	{
-		if (path == "") return;
+		if (path.empty ()) return;
 
 		std::ifstream config(path, std::ios::in);
 

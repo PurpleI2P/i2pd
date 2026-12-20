@@ -1,3 +1,21 @@
+i2pd (3.0.0+git20261220-1+deb13u8) trixie; urgency=medium
+
+  * Synced with upstream PurpleI2P/i2pd openssl (bc354259, 12 commits):
+    - Garlic: forward only DeliveryStatus messages for tunnel delivery;
+      a peer could make the router relay arbitrary I2NP messages through
+      its outbound tunnels
+    - Torrents: connect to at most 25 new peers per tracker, PEX or DHT
+      reply
+    - Torrents: stop a torrent after a filesystem read or write error
+    - Torrents: don't create a duplicate torrents tunnel on config reload
+    - Torrents: send PEX messages to all connections
+    - Reseed: use std::filesystem::path for SU3/ZIP files
+    - HTTP proxy outproxy lifetime fix was already in this fork
+  * Torrents: a manual start clears a filesystem error; with the upstream
+    change the torrent was stopped again a few seconds later
+
+ -- benerages <97194040+benerages@users.noreply.github.com>  Sun, 20 Dec 2026 10:42:33 +0100
+
 i2pd (3.0.0+git20261217-1+deb13u7) trixie; urgency=medium
 
   * Synced with upstream PurpleI2P/i2pd openssl (c7c422cd, 19 commits):

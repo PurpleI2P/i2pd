@@ -53,6 +53,7 @@ namespace torrents
 	constexpr int TORRENTS_STATUS_UPDATE_INTERVAL_VARIANCE = 7; // in seconds
 	constexpr int TORRENTS_STATUS_UPDATE_CHECK_INTERVAL = 8; // in seconds
 	constexpr int TRACKER_MAX_NUM_WANT = 25;
+	constexpr int MAX_NUM_PEERS_TO_CONNECT = 25;
 
 	enum DatagramTrackerAction
 	{

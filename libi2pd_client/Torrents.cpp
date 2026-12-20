@@ -2299,6 +2299,7 @@ namespace torrents
 							for (auto& it: fragments)
 								if (!piece.Dump (std::move (it)))
 								{
+									torrent->SetError (eTorrentErrorFilesystemError);
 									saved = false;
 									break;
 								}
@@ -2497,7 +2498,11 @@ namespace torrents
 							for (auto& it: fragments)
 							{
 								if (!piece.Load (std::move (it)))
+								{
+									torrent->SetError (eTorrentErrorFilesystemError);
 									loaded = false;
+									break;
+								}
 							}
 							if (loaded && !piece.VerifyHash ())
 							{
@@ -2723,7 +2728,7 @@ namespace torrents
 				}
 			}
 			// BEP11
-			if (m_RemoteMsgIDI2PPEX && m_Stream && m_Stream->IsIncoming ())
+			if (m_RemoteMsgIDI2PPEX)
 				NotifyPEXPeers ();
 			// BEP5
 			if (m_RemoteMsgIDI2PDHT && GetTorrentsTunnel ()->SupportsDHT ())
@@ -2938,7 +2943,7 @@ namespace torrents
 				auto ident = it->GetRemoteIdentHash ();
 				if (ident && ident != remoteIdent)
 				{
-					if (!addedPayload.empty () && it->m_RemoteMsgIDI2PPEX) // connection suuprts PEX
+					if (!addedPayload.empty () && it->m_RemoteMsgIDI2PPEX) // connection supports PEX
 						it->SendExtendedMsg (it->m_RemoteMsgIDI2PPEX, addedPayload);
 					hashes.insert (hashes.end(), ident->data (), ident->data () + i2p::data::IdentHash::len);
 				}

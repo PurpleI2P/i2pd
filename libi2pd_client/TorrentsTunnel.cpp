@@ -776,6 +776,10 @@ namespace torrents
 
 	void TorrentsTunnel::StartTorrent (std::shared_ptr<Torrent> torrent)
 	{
+		// a manual start retries after an I/O error; otherwise the status update
+		// would stop the torrent again right away. The next failed read or write sets it again.
+		if (torrent->GetError () == eTorrentErrorFilesystemError)
+			torrent->SetError (eTorrentErrorNoError);
 		torrent->SetStopped (false);
 		// inform trackers that we started
 		RequestTorrentTrackers (torrent, eTrackerAnnounceEventStarted);
@@ -1027,13 +1031,18 @@ namespace torrents
 	size_t TorrentsTunnel::ConnectToPeers (std::shared_ptr<Torrent> torrent, size_t trackerID)
 	{
 		if (!torrent || torrent->IsComplete ()) return 0;
+		int numPeersToConnect = 0;
 		auto peersToConnect = torrent->GetNonConnectedPeers (trackerID);
 		if (!peersToConnect.empty ())
 		{
 			for (const auto& it: peersToConnect)
+			{
 				ConnectToPeer (torrent, it, ePeerConnectionOriginTracker);
+				numPeersToConnect++;
+				if (numPeersToConnect > MAX_NUM_PEERS_TO_CONNECT) break;
+			}
 		}
-		return peersToConnect.size ();
+		return numPeersToConnect;
 	}
 
 	void TorrentsTunnel::ConnectToNewPeers (std::shared_ptr<Torrent> torrent,
@@ -1042,9 +1051,14 @@ namespace torrents
 		if (!torrent || torrent->IsComplete ()) return;
 		if (!newPeers.empty ())
 		{
+			int numPeersToConnect = 0;
 			for (const auto& it: newPeers)
 				if (!torrent->IsConnectedToPeer (it))
+				{
 					ConnectToPeer (torrent, it, origin);
+					numPeersToConnect++;
+					if (numPeersToConnect > MAX_NUM_PEERS_TO_CONNECT) break;
+				}
 		}
 	}
 
@@ -1200,8 +1214,10 @@ namespace torrents
 							if (!torrent->IsComplete ())
 								VerifyAndCompleteTorrent (torrent);
 						}
-						else
+						else if (torrent->GetError () == eTorrentErrorNoError)
 							UpdatePeersPerPiece (torrent);
+						else
+							StopTorrent (torrent);
 					}
 					else
 						torrent->ReleaseInactivePieces (ts); // stopped or idle complete torrent
