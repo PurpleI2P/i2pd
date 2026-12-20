@@ -776,10 +776,12 @@ namespace torrents
 
 	void TorrentsTunnel::StartTorrent (std::shared_ptr<Torrent> torrent)
 	{
+		if (!torrent) return;
 		// a manual start retries after an I/O error; otherwise the status update
 		// would stop the torrent again right away. The next failed read or write sets it again.
 		if (torrent->GetError () == eTorrentErrorFilesystemError)
 			torrent->SetError (eTorrentErrorNoError);
+		if (torrent->GetError () != eTorrentErrorNoError) return; // malformed or unsupported metainfo
 		torrent->SetStopped (false);
 		// inform trackers that we started
 		RequestTorrentTrackers (torrent, eTrackerAnnounceEventStarted);
@@ -1039,7 +1041,7 @@ namespace torrents
 			{
 				ConnectToPeer (torrent, it, ePeerConnectionOriginTracker);
 				numPeersToConnect++;
-				if (numPeersToConnect > MAX_NUM_PEERS_TO_CONNECT) break;
+				if (numPeersToConnect >= MAX_NUM_PEERS_TO_CONNECT) break;
 			}
 		}
 		return numPeersToConnect;
@@ -1057,7 +1059,7 @@ namespace torrents
 				{
 					ConnectToPeer (torrent, it, origin);
 					numPeersToConnect++;
-					if (numPeersToConnect > MAX_NUM_PEERS_TO_CONNECT) break;
+					if (numPeersToConnect >= MAX_NUM_PEERS_TO_CONNECT) break;
 				}
 		}
 	}
@@ -1207,17 +1209,17 @@ namespace torrents
 			for (const auto& torrent: GetTorrents ())
 				if (ts > torrent->GetNextUpdateStatusTime ())
 				{
-					if (!torrent->IsStopped () && (torrent->IsActive () || !torrent->IsComplete ()))
+					if (!torrent->IsStopped () && torrent->GetError () != eTorrentErrorNoError)
+						StopTorrent (torrent); // I/O error, also while seeding
+					else if (!torrent->IsStopped () && (torrent->IsActive () || !torrent->IsComplete ()))
 					{
 						if (torrent->UpdateStatus (ts))
 						{
 							if (!torrent->IsComplete ())
 								VerifyAndCompleteTorrent (torrent);
 						}
-						else if (torrent->GetError () == eTorrentErrorNoError)
-							UpdatePeersPerPiece (torrent);
 						else
-							StopTorrent (torrent);
+							UpdatePeersPerPiece (torrent);
 					}
 					else
 						torrent->ReleaseInactivePieces (ts); // stopped or idle complete torrent
