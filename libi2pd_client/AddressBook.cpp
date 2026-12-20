@@ -425,29 +425,36 @@ namespace client
 	void AddressBook::Stop ()
 	{
 		StopLookups ();
-		StopSubscriptions ();
-		if (m_SubscriptionsUpdateTimer)
 		{
-			m_SubscriptionsUpdateTimer->cancel ();
-			m_SubscriptionsUpdateTimer = nullptr;
+			std::lock_guard<std::mutex> l(m_SubscriptionsMutex);
+			StopSubscriptions ();
+			if (m_SubscriptionsUpdateTimer)
+			{
+				m_SubscriptionsUpdateTimer->cancel ();
+				m_SubscriptionsUpdateTimer = nullptr;
+			}
 		}
 		if (m_AddressCacheUpdateTimer)
 		{
 			m_AddressCacheUpdateTimer->cancel ();
 			m_AddressCacheUpdateTimer = nullptr;
 		}
-		std::unique_lock<std::mutex> subscriptionsLock(m_SubscriptionsMutex);
-		bool isDownloading = m_Downloading.valid ();
+		std::future<void> downloading;
+		{
+			std::lock_guard<std::mutex> l(m_SubscriptionsMutex);
+			downloading = std::move (m_Downloading);
+		}
+		bool isDownloading = downloading.valid ();
 		if (isDownloading)
 		{
-			if (m_Downloading.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+			if (downloading.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
 				isDownloading = false;
 			else
 			{
 				LogPrint (eLogInfo, "Addressbook: Subscriptions are downloading, abort");
 				for (int i = 0; i < 30; i++)
 				{
-					if (m_Downloading.wait_for(std::chrono::seconds(1)) == std::future_status::ready) // wait for 1 seconds
+					if (downloading.wait_for(std::chrono::seconds(1)) == std::future_status::ready) // wait for 1 seconds
 					{
 						isDownloading = false;
 						LogPrint (eLogInfo, "Addressbook: Subscriptions download complete");
@@ -456,7 +463,10 @@ namespace client
 				}
 			}
 			if (!isDownloading)
-				m_Downloading.get ();
+			{
+				try { downloading.get (); }
+				catch (std::exception& ex) { LogPrint (eLogError, "Addressbook: Subscription download failed: ", ex.what ()); }
+			}
 			else
 				LogPrint (eLogError, "Addressbook: Subscription download timeout");
 		}
@@ -468,6 +478,7 @@ namespace client
 			delete m_Storage;
 			m_Storage = nullptr;
 		}
+		std::lock_guard<std::mutex> l(m_SubscriptionsMutex);
 		m_DefaultSubscription = nullptr;
 		m_Subscriptions.clear ();
 		m_ConsoleSubscriptions.clear ();
@@ -530,11 +541,11 @@ namespace client
 	void AddressBook::InsertAddress (const std::string& address, const std::string& jump)
 	{
 		std::lock_guard<std::mutex> l(m_AddressBookMutex);
-		if (!m_Addresses.count (address))
-			m_AddedTimes[address] = i2p::util::GetSecondsSinceEpoch ();
+		bool isNew = !m_Addresses.count (address);
 		auto pos = jump.find(".b32.i2p");
 		if (pos != std::string::npos)
 		{
+			if (isNew) m_AddedTimes[address] = i2p::util::GetSecondsSinceEpoch ();
 			m_Addresses[address] = std::make_shared<Address>(jump.substr (0, pos));
 			LogPrint (eLogInfo, "Addressbook: Added ", address," -> ", jump);
 		}
@@ -545,6 +556,7 @@ namespace client
 			if (ident->FromBase64 (jump))
 			{
 				if (m_Storage) m_Storage->AddAddress (ident);
+				if (isNew) m_AddedTimes[address] = i2p::util::GetSecondsSinceEpoch ();
 				m_Addresses[address] = std::make_shared<Address>(ident->GetIdentHash ());
 				LogPrint (eLogInfo, "Addressbook: Added ", address," -> ", ToAddress(ident->GetIdentHash ()));
 			}
@@ -699,9 +711,12 @@ namespace client
 				std::vector<std::string> subsList;
 				boost::split(subsList, subscriptionURLs, boost::is_any_of(","), boost::token_compress_on);
 
-				for (const auto& s: subsList)
+				for (auto& s: subsList)
+				{
+					boost::algorithm::trim (s);
 					if (!s.empty ())
 						m_Subscriptions.push_back (std::make_shared<AddressBookSubscription> (*this, s));
+				}
 				LogPrint (eLogInfo, "Addressbook: ", m_Subscriptions.size (), " subscriptions urls loaded");
 			}
 		}
@@ -719,7 +734,13 @@ namespace client
 				if (!s.empty () && s.back () == '\r') s.pop_back ();
 				if (s.empty () || s[0] == '#') continue;
 				if (IsValidSubscriptionURL (s))
-					m_ConsoleSubscriptions.push_back (std::make_shared<AddressBookSubscription> (*this, s));
+				{
+					bool exists = false;
+					for (const auto& it: m_Subscriptions) if (it->GetLink () == s) exists = true;
+					for (const auto& it: m_ConsoleSubscriptions) if (it->GetLink () == s) exists = true;
+					if (!exists)
+						m_ConsoleSubscriptions.push_back (std::make_shared<AddressBookSubscription> (*this, s));
+				}
 				else
 					LogPrint (eLogWarning, "Addressbook: Invalid console subscription url ignored");
 			}
@@ -778,9 +799,31 @@ namespace client
 			uint64_t ts = 0;
 			try { ts = std::stoull (s.substr (pos + 1)); }
 			catch (std::exception&) { continue; }
-			if (ts) m_AddedTimes[name] = ts;
+			if (ts && ts < (1ULL << 40)) m_AddedTimes[name] = ts; // sane range for time_t conversion
 		}
 		LogPrint (eLogInfo, "Addressbook: ", m_AddedTimes.size (), " timestamps of added addresses loaded");
+	}
+
+	// write to a temporary file and rename it, so a crash or a full disk never leaves a truncated file
+	static bool WriteFileAtomically (const std::filesystem::path& path, const std::string& content)
+	{
+		auto tmp = path;
+		tmp += ".tmp";
+		{
+			std::ofstream f (tmp, std::ofstream::out | std::ofstream::trunc | std::ofstream::binary);
+			if (!f.is_open ()) return false;
+			f << content;
+			f.close ();
+			if (!f) return false;
+		}
+		std::error_code ec;
+		std::filesystem::rename (tmp, path, ec);
+		if (ec)
+		{
+			std::filesystem::remove (tmp, ec);
+			return false;
+		}
+		return true;
 	}
 
 	void AddressBook::SaveAddedTimes ()
@@ -794,15 +837,13 @@ namespace client
 				++it;
 		}
 		auto path = i2p::fs::DataDirPath ("addressbook", "added.csv");
-		if (m_AddedTimes.empty () && !std::filesystem::exists (path)) return;
-		std::ofstream f (path, std::ofstream::out | std::ofstream::trunc);
-		if (!f.is_open ())
-		{
-			LogPrint (eLogWarning, "Addressbook: Can't open ", path);
-			return;
-		}
+		std::error_code ec;
+		if (m_AddedTimes.empty () && !std::filesystem::exists (path, ec)) return;
+		std::string content;
 		for (const auto& it: m_AddedTimes)
-			f << it.first << "," << it.second << "\n";
+			content += it.first + "," + std::to_string (it.second) + "\n";
+		if (!WriteFileAtomically (path, content))
+			LogPrint (eLogWarning, "Addressbook: Can't write ", path);
 	}
 
 	std::vector<AddressBookEntry> AddressBook::GetEntries ()
@@ -822,19 +863,41 @@ namespace client
 
 	bool AddressBook::IsValidSubscriptionURL (const std::string& url)
 	{
+		// http://host.i2p[:port][/path][?query], nothing else
 		if (url.empty () || url.length () > MAX_SUBSCRIPTION_URL_LENGTH) return false;
+		static const std::string_view prefix = "http://";
+		if (!url.starts_with (prefix)) return false;
 		for (unsigned char ch: url)
-			if (ch <= 0x20 || ch >= 0x7F || ch == ',' || ch == '"' || ch == '\'' || ch == '<' || ch == '>' ||
-				ch == '\\' || ch == '`' || ch == '{' || ch == '}' || ch == '|' || ch == '^')
+			if (ch <= 0x20 || ch >= 0x7F || ch == ',' || ch == '"' || ch == '\'' || ch == '<' || ch == '>' || ch == '\\' ||
+				ch == '`' || ch == '{' || ch == '}' || ch == '|' || ch == '^' || ch == '@' || ch == '#')
 				return false;
-		i2p::http::URL u;
-		if (!u.parse (url) || u.schema != "http" || !u.user.empty () || !u.pass.empty () || u.ipv6) return false;
-		const auto& host = u.host;
+		auto authorityEnd = url.find_first_of ("/?", prefix.length ());
+		std::string_view authority = std::string_view (url).substr (prefix.length (),
+			authorityEnd == std::string::npos ? std::string::npos : authorityEnd - prefix.length ());
+		std::string_view host = authority;
+		auto colon = authority.find (':');
+		if (colon != std::string_view::npos)
+		{
+			host = authority.substr (0, colon);
+			auto port = authority.substr (colon + 1);
+			if (port.empty () || port.length () > 5) return false;
+			unsigned long p = 0;
+			for (char ch: port)
+			{
+				if (ch < '0' || ch > '9') return false;
+				p = p*10 + (ch - '0');
+			}
+			if (!p || p > 65535) return false;
+		}
 		if (host.length () <= 4 || host.length () > 255 || !host.ends_with (".i2p")) return false;
 		for (char ch: host)
 			if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '.' || ch == '-'))
 				return false;
-		return host.front () != '.' && host.front () != '-' && host.find ("..") == std::string::npos;
+		if (host.front () == '.' || host.front () == '-' || host.find ("..") != std::string_view::npos ||
+			host.find ("-.") != std::string_view::npos || host.find (".-") != std::string_view::npos)
+			return false;
+		i2p::http::URL u; // must be accepted by the downloader too
+		return u.parse (url) && u.schema == "http" && u.host == host;
 	}
 
 	bool AddressBook::IsDownloadingLocked ()
@@ -842,7 +905,8 @@ namespace client
 		if (!m_Downloading.valid ()) return false;
 		if (m_Downloading.wait_for (std::chrono::seconds(0)) == std::future_status::ready)
 		{
-			m_Downloading.get ();
+			try { m_Downloading.get (); }
+			catch (std::exception& ex) { LogPrint (eLogError, "Addressbook: Subscription download failed: ", ex.what ()); }
 			return false;
 		}
 		return true;
@@ -865,18 +929,18 @@ namespace client
 		return list;
 	}
 
-	void AddressBook::SaveConsoleSubscriptions ()
+	bool AddressBook::SaveConsoleSubscriptions ()
 	{
 		auto path = i2p::fs::DataDirPath ("addressbook", "console-subscriptions.txt");
-		std::ofstream f (path, std::ofstream::out | std::ofstream::trunc);
-		if (!f.is_open ())
-		{
-			LogPrint (eLogWarning, "Addressbook: Can't open ", path);
-			return;
-		}
-		f << "# subscriptions added in the web console, one url per line\n";
+		std::string content = "# subscriptions added in the web console, one url per line\n";
 		for (const auto& it: m_ConsoleSubscriptions)
-			f << it->GetLink () << "\n";
+			content += it->GetLink () + "\n";
+		if (!WriteFileAtomically (path, content))
+		{
+			LogPrint (eLogWarning, "Addressbook: Can't write ", path);
+			return false;
+		}
+		return true;
 	}
 
 	std::string AddressBook::AddSubscription (const std::string& url)
@@ -892,7 +956,11 @@ namespace client
 		if (m_ConsoleSubscriptions.size () >= MAX_CONSOLE_SUBSCRIPTIONS)
 			return "Too many subscriptions";
 		m_ConsoleSubscriptions.push_back (std::make_shared<AddressBookSubscription> (*this, url));
-		SaveConsoleSubscriptions ();
+		if (!SaveConsoleSubscriptions ())
+		{
+			m_ConsoleSubscriptions.pop_back ();
+			return "Can't write addressbook/console-subscriptions.txt";
+		}
 		LogPrint (eLogInfo, "Addressbook: Subscription ", url, " added in the web console");
 		return "";
 	}
@@ -904,8 +972,13 @@ namespace client
 		for (auto it = m_ConsoleSubscriptions.begin (); it != m_ConsoleSubscriptions.end (); ++it)
 			if ((*it)->GetLink () == url)
 			{
+				auto removed = *it;
 				m_ConsoleSubscriptions.erase (it); // a running download keeps its own reference
-				SaveConsoleSubscriptions ();
+				if (!SaveConsoleSubscriptions ())
+				{
+					m_ConsoleSubscriptions.push_back (removed);
+					return "Can't write addressbook/console-subscriptions.txt";
+				}
 				LogPrint (eLogInfo, "Addressbook: Subscription ", url, " removed in the web console");
 				return "";
 			}
@@ -943,34 +1016,41 @@ namespace client
 
 	void AddressBook::DownloadComplete (bool success, const i2p::data::IdentHash& subscription, const std::string& etag, const std::string& lastModified)
 	{
-		m_NumRetries++;
-		int nextUpdateTimeout = m_NumRetries*CONTINIOUS_SUBSCRIPTION_RETRY_TIMEOUT;
-		if (m_NumRetries > CONTINIOUS_SUBSCRIPTION_MAX_NUM_RETRIES || nextUpdateTimeout > CONTINIOUS_SUBSCRIPTION_UPDATE_TIMEOUT)
-			nextUpdateTimeout = CONTINIOUS_SUBSCRIPTION_UPDATE_TIMEOUT;
+		// called in the download thread, the timer and the retry state belong to the shared destination's thread
+		bool wasLoaded = m_IsLoaded;
 		if (success)
 		{
-			m_NumRetries = 0;
-			if (m_DefaultSubscription) m_DefaultSubscription = nullptr;
-			if (m_IsLoaded)
-				nextUpdateTimeout = CONTINIOUS_SUBSCRIPTION_UPDATE_TIMEOUT;
-			else
-				m_IsLoaded = true;
+			if (!m_IsLoaded) m_IsLoaded = true;
 			if (m_Storage) m_Storage->SaveEtag (subscription, etag, lastModified);
 		}
-		if (m_SubscriptionsUpdateTimer)
-		{
-			m_SubscriptionsUpdateTimer->expires_after (std::chrono::minutes(nextUpdateTimeout));
-			m_SubscriptionsUpdateTimer->async_wait (std::bind (&AddressBook::HandleSubscriptionsUpdateTimer,
-				this, std::placeholders::_1));
-		}
+		auto dest = i2p::client::context.GetSharedLocalDestination ();
+		if (!dest) return;
+		boost::asio::post (dest->GetService (), [this, success, wasLoaded]()
+			{
+				std::lock_guard<std::mutex> l(m_SubscriptionsMutex);
+				m_NumRetries++;
+				int nextUpdateTimeout = m_NumRetries*CONTINIOUS_SUBSCRIPTION_RETRY_TIMEOUT;
+				if (m_NumRetries > CONTINIOUS_SUBSCRIPTION_MAX_NUM_RETRIES || nextUpdateTimeout > CONTINIOUS_SUBSCRIPTION_UPDATE_TIMEOUT)
+					nextUpdateTimeout = CONTINIOUS_SUBSCRIPTION_UPDATE_TIMEOUT;
+				if (success)
+				{
+					m_NumRetries = 0;
+					m_DefaultSubscription = nullptr;
+					if (wasLoaded) nextUpdateTimeout = CONTINIOUS_SUBSCRIPTION_UPDATE_TIMEOUT;
+				}
+				if (m_SubscriptionsUpdateTimer)
+				{
+					m_SubscriptionsUpdateTimer->expires_after (std::chrono::minutes(nextUpdateTimeout));
+					m_SubscriptionsUpdateTimer->async_wait (std::bind (&AddressBook::HandleSubscriptionsUpdateTimer,
+						this, std::placeholders::_1));
+				}
+			});
 	}
 
 	void AddressBook::StartSubscriptions ()
 	{
-		{
-			std::lock_guard<std::mutex> l(m_SubscriptionsMutex);
-			LoadSubscriptions ();
-		}
+		std::lock_guard<std::mutex> l(m_SubscriptionsMutex);
+		LoadSubscriptions ();
 		// the timer runs even without subscriptions, they can be added in the web console
 
 		auto dest = i2p::client::context.GetSharedLocalDestination ();
@@ -996,6 +1076,7 @@ namespace client
 		// both timers run on the shared local destination's service, so they must be
 		// created anew when that destination is replaced
 		auto dest = i2p::client::context.GetSharedLocalDestination ();
+		std::unique_lock<std::mutex> subscriptionsLock(m_SubscriptionsMutex);
 		if (m_SubscriptionsUpdateTimer)
 		{
 			m_SubscriptionsUpdateTimer->cancel ();
@@ -1026,6 +1107,7 @@ namespace client
 				return;
 			}
 			std::unique_lock<std::mutex> l(m_SubscriptionsMutex);
+			if (!m_SubscriptionsUpdateTimer) return; // stopped
 			bool isDownloading = IsDownloadingLocked ();
 			if (!isDownloading && dest->IsReady ())
 			{
@@ -1195,8 +1277,9 @@ namespace client
 		i2p::util::SetThreadName("Addressbook");
 
 		m_NotModified = false;
-		m_LastNewHosts = 0;
+		m_NumNewHosts = 0;
 		bool result = MakeRequest ();
+		m_LastNewHosts = result ? m_NumNewHosts : 0;
 		m_LastStatus = result ? AddressBookSubscriptionInfo::eOK :
 			(m_NotModified ? AddressBookSubscriptionInfo::eNotModified : AddressBookSubscriptionInfo::eFailed);
 		m_LastCheck = i2p::util::GetSecondsSinceEpoch ();
@@ -1317,16 +1400,10 @@ namespace client
 				LogPrint(eLogError, "Addressbook: Can't gunzip http response");
 				return false;
 			}
-			int numNew = 0;
-			m_Book.LoadHostsFromStream (std::move (unzipped), true, &numNew);
-			m_LastNewHosts = numNew;
+			m_Book.LoadHostsFromStream (std::move (unzipped), true, &m_NumNewHosts);
 		}
 		else
-		{
-			int numNew = 0;
-			m_Book.LoadHostsFromStream (std::stringstream(res.body ()), true, &numNew);
-			m_LastNewHosts = numNew;
-		}
+			m_Book.LoadHostsFromStream (std::stringstream(res.body ()), true, &m_NumNewHosts);
 		return true;
 	}
 

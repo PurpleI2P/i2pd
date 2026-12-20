@@ -152,7 +152,7 @@ namespace client
 			void LoadLocal ();
 			void LoadAddedTimes ();
 			void SaveAddedTimes (); // m_AddressBookMutex must be locked
-			void SaveConsoleSubscriptions (); // m_SubscriptionsMutex must be locked
+			bool SaveConsoleSubscriptions (); // m_SubscriptionsMutex must be locked
 			bool IsDownloadingLocked (); // m_SubscriptionsMutex must be locked
 
 			void HandleSubscriptionsUpdateTimer (const boost::system::error_code& ecode);
@@ -205,6 +205,7 @@ namespace client
 			std::atomic<uint64_t> m_LastCheck { 0 };
 			std::atomic<int> m_LastNewHosts { 0 };
 			bool m_NotModified = false;
+			int m_NumNewHosts = 0; // download thread only
 			i2p::data::IdentHash m_Ident;
 			// m_Etag must be surrounded by ""
 	};

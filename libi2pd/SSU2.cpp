@@ -1573,6 +1573,8 @@ namespace transport
 		const boost::asio::ip::address& reporterAddress, const boost::asio::ip::address& reported)
 	{
 		bool v4 = reported.is_v4 ();
+		// a peer reports the address it sees us from, it must be of the same family as its own
+		if (reporterAddress.is_v4 () != v4) return false;
 		// explicitly configured external address is never overridden by peers
 		std::string host; i2p::config::GetOption ("host", host);
 		if (!host.empty ())
@@ -1590,22 +1592,28 @@ namespace transport
 		auto addr = i2p::context.GetRouterInfo ().GetSSU2Address (v4);
 		if (addr && addr->host == reported) return true;
 
+		auto ts = i2p::util::GetSecondsSinceEpoch ();
 		std::lock_guard<std::mutex> l(m_ExternalAddressVoteMutex);
-		auto& vote = v4 ? m_ExternalAddressVoteV4 : m_ExternalAddressVoteV6;
-		if (vote.isSet && vote.reported == reported && vote.reporter != reporter &&
-			!IsSameNetwork (vote.reporterAddress, reporterAddress))
+		auto& reports = v4 ? m_ExternalAddressReportsV4 : m_ExternalAddressReportsV6;
+		// forget old reports and the previous report of this router
+		for (auto it = reports.begin (); it != reports.end ();)
 		{
-			LogPrint (eLogInfo, "SSU2: External address ", reported, " confirmed by two routers");
-			vote.isSet = false;
-			return true;
+			if (ts > it->timestamp + SSU2_EXTERNAL_ADDRESS_REPORT_EXPIRATION || it->reporter == reporter)
+				it = reports.erase (it);
+			else
+				++it;
 		}
-		if (!vote.isSet || vote.reported != reported)
-			LogPrint (eLogInfo, "SSU2: External address ", reported, " reported by ", reporterAddress, ", waiting for confirmation");
-		// first or unconfirmed report, remember it
-		vote.reporter = reporter;
-		vote.reporterAddress = reporterAddress;
-		vote.reported = reported;
-		vote.isSet = true;
+		// a second router from another network must report the same address
+		for (const auto& it: reports)
+			if (it.reported == reported && !IsSameNetwork (it.reporterAddress, reporterAddress))
+			{
+				LogPrint (eLogInfo, "SSU2: External address ", reported, " confirmed by two routers");
+				reports.clear ();
+				return true;
+			}
+		LogPrint (eLogInfo, "SSU2: External address ", reported, " reported by ", reporterAddress, ", waiting for confirmation");
+		reports.push_front ({ reporter, reporterAddress, reported, ts });
+		if (reports.size () > SSU2_MAX_NUM_EXTERNAL_ADDRESS_REPORTS) reports.pop_back ();
 		return false;
 	}
 

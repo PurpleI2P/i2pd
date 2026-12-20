@@ -43,6 +43,7 @@ namespace garlic
 	const int ECIESX25519_NSR_NUM_GENERATED_TAGS = 12;
 	const int ECIESX25519_MAX_NUM_NEXT_KEY_BLOCKS = 2; // per message, forward and reverse
 	const int ECIESX25519_PENDING_NEXT_TAGSET_TIMEOUT = 180; // in seconds, new forward key is ignored until then if previous is not used yet
+	const int ECIESX25519_MIN_RECEIVED_BEFORE_NEXT_KEY = 128; // messages on a tagset before its forward key is accepted, senders ratchet after 4096 (Java) or 8192 (i2pd)
 
 	const size_t ECIESX25519_OPTIMAL_PAYLOAD_SIZE = 1912; // 1912 = 1956 /* to fit 2 tunnel messages */
 	// - 16 /* I2NP header */ - 16 /* poly hash */ - 8 /* tag */ - 4 /* garlic length */
@@ -95,6 +96,8 @@ namespace garlic
 
 			void Expire ();
 			bool IsExpired (uint64_t ts) const;
+			void MessageReceived () { m_NumReceived++; };
+			int GetNumReceived () const { return m_NumReceived; };
 
 			virtual bool IsIndexExpired (int index) const;
 			virtual bool HandleNextMessage (uint8_t * buf, size_t len, int index);
@@ -107,6 +110,7 @@ namespace garlic
 			std::shared_ptr<RatchetTagSet> m_PairedSendTagset;
 			bool m_IsNS;
 			uint64_t m_ExpirationTimestamp = 0;
+			int m_NumReceived = 0;
 	};
 
 	class SymmetricKeyTagSet: public ReceiveRatchetTagSet

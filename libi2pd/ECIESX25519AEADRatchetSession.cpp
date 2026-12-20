@@ -523,15 +523,23 @@ namespace garlic
 		{
 			uint16_t keyID = bufbe16toh (buf); buf += 2; // keyID
 			bool newKey = flag & ECIESX25519_NEXT_KEY_REQUEST_REVERSE_KEY_FLAG;
+			if (m_NextReceiveRatchet && keyID == m_NextReceiveRatchet->keyID && newKey == m_NextReceiveRatchet->newKey)
+			{
+				LogPrint (eLogDebug, "Garlic: Duplicate ", newKey ? "new" : "old", " key ", keyID, " received");
+				return;
+			}
+			// every forward key costs a DH and a new receive tagset, a peer can't chain them
+			// faster than it sends messages on the current tagset
+			if (receiveTagset->GetNumReceived () < ECIESX25519_MIN_RECEIVED_BEFORE_NEXT_KEY)
+			{
+				LogPrint (eLogWarning, "Garlic: Next key ", keyID, " received after only ", receiveTagset->GetNumReceived (),
+					" messages on tagset ", receiveTagset->GetTagSetID (), ". Ignored");
+				return;
+			}
 			if (!m_NextReceiveRatchet)
 				m_NextReceiveRatchet.reset (new DHRatchet ());
 			else
 			{
-				if (keyID == m_NextReceiveRatchet->keyID && newKey == m_NextReceiveRatchet->newKey)
-				{
-					LogPrint (eLogDebug, "Garlic: Duplicate ", newKey ? "new" : "old", " key ", keyID, " received");
-					return;
-				}
 				// only one next receive tagset may be pending, the peer must use it before sending another key
 				auto pending = m_PendingNextReceiveTagset.lock ();
 				if (pending && pending != receiveTagset &&
@@ -1033,8 +1041,12 @@ namespace garlic
 			case eSessionStateEstablished:
 				if (m_SendReverseKey && receiveTagset->GetTagSetID () == m_NextReceiveRatchet->GetReceiveTagSetID ())
 					m_SendReverseKey = false; // tag received on new tagset
-				if (receiveTagset && m_PendingNextReceiveTagset.lock () == receiveTagset)
-					m_PendingNextReceiveTagset.reset (); // peer switched to it
+				if (receiveTagset)
+				{
+					receiveTagset->MessageReceived ();
+					if (m_PendingNextReceiveTagset.lock () == receiveTagset)
+						m_PendingNextReceiveTagset.reset (); // peer switched to it
+				}
 				if (receiveTagset->IsNS ())
 				{
 					// our of sequence NSR

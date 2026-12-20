@@ -33,6 +33,8 @@ namespace transport
 	const int SSU2_TERMINATION_CHECK_TIMEOUT = 23; // in seconds
 	const int SSU2_TERMINATION_CHECK_TIMEOUT_VARIANCE = 5; // in seconds
 	const int SSU2_CLEANUP_INTERVAL = 72; // in seconds
+	const int SSU2_EXTERNAL_ADDRESS_REPORT_EXPIRATION = 1800; // in seconds
+	const size_t SSU2_MAX_NUM_EXTERNAL_ADDRESS_REPORTS = 16; // per address family
 	const int SSU2_RESEND_CHECK_TIMEOUT = 40; // in milliseconds
 	const int SSU2_RESEND_CHECK_TIMEOUT_VARIANCE = 10; // in milliseconds
 	const int SSU2_RESEND_CHECK_MORE_TIMEOUT = 4; // in milliseconds
@@ -235,13 +237,13 @@ namespace transport
 			int m_Version;
 
 			// external address change requires confirmation by a second, unrelated router
-			struct ExternalAddressVote
+			struct ExternalAddressReport
 			{
 				i2p::data::IdentHash reporter;
 				boost::asio::ip::address reporterAddress, reported;
-				bool isSet = false;
+				uint64_t timestamp; // seconds
 			};
-			ExternalAddressVote m_ExternalAddressVoteV4, m_ExternalAddressVoteV6;
+			std::list<ExternalAddressReport> m_ExternalAddressReportsV4, m_ExternalAddressReportsV6; // recent, newest first
 			std::mutex m_ExternalAddressVoteMutex;
 
 			// proxy

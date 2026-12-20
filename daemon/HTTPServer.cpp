@@ -7,6 +7,7 @@
 */
 
 #include <time.h>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -1841,9 +1842,9 @@ namespace http {
 		time_t t = (time_t)ts;
 		struct tm caltime;
 #ifdef _WIN32
-		localtime_s (&caltime, &t);
+		if (localtime_s (&caltime, &t)) return "";
 #else
-		localtime_r (&t, &caltime);
+		if (!localtime_r (&t, &caltime)) return "";
 #endif
 		char buf[64];
 		snprintf (buf, sizeof (buf), "%04d-%02d-%02d %02d:%02d", caltime.tm_year + 1900, caltime.tm_mon + 1,
@@ -1959,9 +1960,17 @@ namespace http {
 		std::string letter = decodeParam ("letter");
 		if (letter.length () != 1 || !((letter[0] >= 'a' && letter[0] <= 'z') || letter[0] == '#')) letter.clear ();
 		size_t pageNum = 1;
-		try { auto p = decodeParam ("p"); if (!p.empty ()) pageNum = std::stoul (p); }
-		catch (std::exception&) { pageNum = 1; }
+		auto pageParam = decodeParam ("p");
+		if (!pageParam.empty () && pageParam.length () <= 9 && pageParam.find_first_not_of ("0123456789") == std::string::npos)
+			pageNum = std::stoul (pageParam);
 		if (!pageNum) pageNum = 1;
+		// a pasted b32 address matches the destination column
+		std::string queryB32 = queryLower;
+		if (queryB32.starts_with ("http://")) queryB32 = queryB32.substr (7);
+		while (!queryB32.empty () && queryB32.back () == '/') queryB32.pop_back ();
+		if (queryB32.ends_with (".b32.i2p")) queryB32.resize (queryB32.length () - 8);
+		if (queryB32.length () < 4 || queryB32.find_first_not_of ("abcdefghijklmnopqrstuvwxyz234567") != std::string::npos)
+			queryB32.clear (); // can't be part of a base32 address
 
 		auto pageLink = [&](std::string_view v, std::string_view l, std::string_view q, size_t p)
 		{
@@ -1972,21 +1981,25 @@ namespace http {
 			return link;
 		};
 
-		auto entries = book.GetEntries ();
+		std::vector<i2p::client::AddressBookEntry> entries;
+		if (view != "subs") entries = book.GetEntries ();
 		size_t numNew = 0;
-		std::map<char, size_t> letterCounts;
+		std::array<size_t, 27> letterCounts {}; // '#', a-z
+		auto letterIndex = [](char ch) { return ch == '#' ? 0 : ch - 'a' + 1; };
 		for (const auto& it: entries)
 		{
-			letterCounts[AddressBookLetter (it.name)]++;
+			letterCounts[letterIndex (AddressBookLetter (it.name))]++;
 			if (it.added) numNew++;
 		}
 
 		// tabs and search
 		s << "<section class=\"card\">\r\n"
-		  << "  <div class=\"card-title\"><span>Address book</span><span class=\"pill pill-muted\">" << entries.size () << " hosts</span></div>\r\n"
+		  << "  <div class=\"card-title\"><span>Address book</span>";
+		if (view != "subs") s << "<span class=\"pill pill-muted\">" << entries.size () << " hosts</span>";
+		s << "</div>\r\n"
 		  << "  <div class=\"actions-row mb-12\">\r\n"
 		  << "    <a class=\"btn btn-sm" << (view == "all" ? " selected" : "") << "\" href=\"" << pageLink ("all", "", "", 1) << "\">All (A&#8211;Z)</a>\r\n"
-		  << "    <a class=\"btn btn-sm" << (view == "new" ? " selected" : "") << "\" href=\"" << pageLink ("new", "", "", 1) << "\">Newest (" << numNew << ")</a>\r\n"
+		  << "    <a class=\"btn btn-sm" << (view == "new" ? " selected" : "") << "\" href=\"" << pageLink ("new", "", "", 1) << "\">Newest" << (view != "subs" ? " (" + std::to_string (numNew) + ")" : std::string ()) << "</a>\r\n"
 		  << "    <a class=\"btn btn-sm" << (view == "subs" ? " selected" : "") << "\" href=\"" << pageLink ("subs", "", "", 1) << "\">Subscriptions</a>\r\n";
 		if (view != "subs")
 			s << "    <form class=\"search-form\" method=\"get\" action=\"" << webroot << "\" role=\"search\">"
@@ -2013,7 +2026,7 @@ namespace http {
 			for (char ch: letters)
 			{
 				std::string l (1, ch);
-				auto count = letterCounts.count (ch) ? letterCounts[ch] : 0;
+				auto count = letterCounts[letterIndex (ch)];
 				if (count)
 					s << "    <a class=\"btn btn-sm" << (letter == l ? " selected" : "") << "\" href=\"" << pageLink ("all", l, query, 1)
 					  << "\" title=\"" << count << " hosts\">" << (char)(ch == '#' ? '#' : ch - 'a' + 'A') << "</a>\r\n";
@@ -2032,8 +2045,8 @@ namespace http {
 			if (view == "all" && !letter.empty () && AddressBookLetter (it.name) != letter[0]) continue;
 			if (!queryLower.empty ())
 			{
-				if (boost::algorithm::to_lower_copy (it.name).find (queryLower) == std::string::npos &&
-					(queryLower.length () < 4 || it.address.ToBase32 ().find (queryLower) == std::string::npos))
+				if (!boost::algorithm::icontains (it.name, queryLower) &&
+					(queryB32.empty () || it.address.ToBase32 ().find (queryB32) == std::string::npos))
 					continue;
 			}
 			list.push_back (&it);
@@ -2909,7 +2922,8 @@ namespace http {
 		}
 		else if (page == HTTP_PAGE_ADDRESSBOOK)
 		{
-			uint32_t token = CreateToken ();
+			// only the subscriptions view has forms
+			uint32_t token = (params["view"] == "subs") ? CreateToken () : 0;
 			ShowAddressBook (s, params, token);
 		}
 		else {

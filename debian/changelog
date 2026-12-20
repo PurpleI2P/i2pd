@@ -1,14 +1,16 @@
 i2pd (3.0.0+git20261220-1+deb13u9) trixie; urgency=medium
 
-  * Garlic (ECIES ratchet): at most two next key blocks per message, and a
-    new forward key is ignored while the previous next receive tagset is
-    still unused (180 s at most); a peer could make the router do a DH and
-    generate up to 800 tags for every next key block (like Java I2P
-    0.9.68, J-005)
+  * Garlic (ECIES ratchet), like Java I2P (J-005): at most two next key
+    blocks per message; a forward key is accepted only after 128 messages
+    on the current tagset (senders ratchet after 4096 or 8192); a new
+    forward key is ignored while the previous next receive tagset is still
+    unused (180 s at most). A peer could make the router do a DH and
+    generate up to 800 tags for every next key block
   * SSU2: our external address changes only when two routers from
     different networks (/16 for IPv4, /32 for IPv6) report the same
-    address; a configured 'host' is never replaced by a reported address.
-    A single peer could change the address in our RouterInfo before
+    address within 30 minutes; reports from the other address family are
+    ignored, and a configured 'host' is never replaced. A single peer could
+    change the address in our RouterInfo before
   * Web console: new address book page
     - all hosts in alphabetical order with an A-Z index and pages of 100
     - search by host name or b32 address
@@ -18,8 +20,9 @@ i2pd (3.0.0+git20261220-1+deb13u9) trixie; urgency=medium
       .i2p only, stored in addressbook/console-subscriptions.txt), fetch a
       subscription now, see the result of the last check
   * Address book: the subscription timer also runs without subscriptions,
-    so subscriptions added in the console are checked; subscription
-    download state is protected by a mutex
+    so subscriptions added in the console are checked; subscription state
+    is protected by a mutex and the timer is only rearmed in its own
+    thread; spaces around URLs in addressbook.subscriptions are ignored
 
  -- benerages <97194040+benerages@users.noreply.github.com>  Sun, 20 Dec 2026 16:01:04 +0100
 
