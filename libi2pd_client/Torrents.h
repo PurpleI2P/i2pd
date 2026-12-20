@@ -142,7 +142,6 @@ namespace torrents
 			bool Save (size_t offset, const uint8_t * buf, size_t len);
 			bool Load (size_t offset, uint8_t * buf, size_t len);
 			void Complete ();
-			void Open ();
 			void Close ();
 
 			const std::filesystem::path& GetFullFilePath () const { return m_FullFilePath; }
@@ -153,6 +152,11 @@ namespace torrents
 			bool IsPart () const { return m_IsPart; }
 			bool IsPadding () const { return m_IsPadding; }
 			void UpdateFullPath (const std::filesystem::path& rootDir);
+
+		private:
+
+			void Open ();
+			bool CreateAndReserve ();
 
 		private:
 

@@ -296,6 +296,8 @@ namespace torrents
 			{
 				filePath += ".part";
 				mode |= std::ios::out;
+				// try to create and reserve .part file if doesn't exist yet
+				if (!std::filesystem::exists (filePath) && !CreateAndReserve ()) return;
 			}
 			m_File.open (filePath, mode);
 			if (!m_File.is_open ())
@@ -318,6 +320,47 @@ namespace torrents
 	void TorrentFile::Close ()
 	{
 		m_File.close ();
+	}
+
+	bool TorrentFile::CreateAndReserve ()
+	{
+		if (!m_IsPart) return false; //create and reserve part files only
+		auto filePath = m_FullFilePath;
+		filePath += ".part";
+		if (std::filesystem::exists (filePath)) return false;
+		// create subdirs
+		auto subdirs = filePath.parent_path ();
+		if (!subdirs.empty ())
+		{
+			// try to create all subdirs
+			try
+			{
+				std::filesystem::create_directories (subdirs);
+			}
+			catch (std::exception& ex)
+			{
+				LogPrint (eLogError, "Torrents: Can't create subdirs ", subdirs, " : ", ex.what());
+				return false;
+			}
+		}
+		// create
+		std::ofstream f(filePath, std::ios::binary);
+		if (!f) return false;
+		f.close ();
+		// reserve
+		if (m_FileLength > 0)
+		{
+			try
+			{
+				std::filesystem::resize_file (filePath, m_FileLength);
+			}
+			catch (std::exception& ex)
+			{
+				LogPrint (eLogError, "Torrents: Can't resize file ", filePath, " to ", m_FileLength, " : ", ex.what());
+				return false;
+			}
+		}
+		return true;
 	}
 
 	void TorrentFile::UpdateFullPath (const std::filesystem::path& rootDir)
