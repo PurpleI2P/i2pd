@@ -1063,6 +1063,19 @@ namespace client
 				else if (type == I2P_TUNNELS_SECTION_TYPE_TORRENTS)
 				{
 #ifndef NO_TORRENTS
+					// don't recreate an existing torrents tunnel on reload:
+					// transient keys would make a new destination and a duplicate
+					bool torrentsTunnelExists = false;
+					{
+						std::lock_guard<std::mutex> lock(m_TunnelsMutex);
+						for (const auto& it: m_TorrentsTunnels)
+							if (name == it.second->GetName ())
+							{
+								torrentsTunnelExists = true;
+								break;
+							}
+					}
+					if (torrentsTunnelExists) continue;
 					// mandatory params
 					std::string torrentsDir = section.second.get<std::string> (TORRENTS_TUNNEL_TORRENTS_DIR);
 					// optional params

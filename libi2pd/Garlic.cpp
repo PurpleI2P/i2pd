@@ -704,6 +704,14 @@ namespace garlic
 					}
 					uint32_t gwTunnel = bufbe32toh (buf);
 					buf += 4; offset += 4;
+					// forward acks only, not arbitrary messages. ElGamal/AES sessions wrap the ack
+					// in a garlic message (see ElGamalAESSession::CreateDeliveryStatusClove)
+					if (offset >= (int)len || (buf[I2NP_HEADER_TYPEID_OFFSET] != eI2NPDeliveryStatus &&
+						buf[I2NP_HEADER_TYPEID_OFFSET] != eI2NPGarlic))
+					{
+						LogPrint (eLogWarning, "Garlic: Dropped unexpected type for tunnel delivery");
+						break;
+					}
 					auto msg = CreateI2NPMessage (buf, GetI2NPMessageLength (buf, len - offset), from);
 					if (from) // received through an inbound tunnel
 					{
@@ -1092,6 +1100,11 @@ namespace garlic
 				uint32_t msgID = bufbe32toh (buf); buf += 4; // msgID
 				buf += 4; // expiration
 				offset += 13;
+				if (typeID != eI2NPDeliveryStatus) // forward acks only, not arbitrary messages
+				{
+					LogPrint (eLogWarning, "Garlic: Dropped type ", (int)typeID, " for tunnel delivery");
+					break;
+				}
 				if (GetTunnelPool ())
 				{
 					auto tunnel = GetTunnelPool ()->GetNextOutboundTunnel ();

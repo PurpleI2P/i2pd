@@ -26,6 +26,7 @@
 #include <random>
 #include <tuple>
 #include <optional>
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include "util.h"
@@ -423,7 +424,7 @@ namespace torrents
 			size_t m_Uploaded, m_Downloaded;
 			uint64_t m_NextUpdateStatusTime, m_NextUpdateResumeFileTime, m_NextReconnectTime,
 				m_NextDHTUpdateTime, m_LastDHTAnnounceTime; // in monotonic seconds
-			TorrentError m_Error;
+			std::atomic<TorrentError> m_Error; // set by the disk I/O thread too
 			std::atomic<size_t> m_NumPiecesChecked; // for Verify
 	};
 
