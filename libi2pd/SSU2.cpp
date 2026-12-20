@@ -1557,6 +1557,66 @@ namespace transport
 		m_ChaCha20 (msg, msgLen, key, nonce, out);
 	}
 
+	static bool IsSameNetwork (const boost::asio::ip::address& a, const boost::asio::ip::address& b)
+	{
+		if (a.is_v4 () != b.is_v4 ()) return false;
+		if (a.is_v4 ())
+		{
+			auto a4 = a.to_v4 ().to_bytes (), b4 = b.to_v4 ().to_bytes ();
+			return a4[0] == b4[0] && a4[1] == b4[1]; // same /16
+		}
+		auto a6 = a.to_v6 ().to_bytes (), b6 = b.to_v6 ().to_bytes ();
+		return !memcmp (a6.data (), b6.data (), 4); // same /32
+	}
+
+	bool SSU2Server::ConfirmExternalAddress (const i2p::data::IdentHash& reporter,
+		const boost::asio::ip::address& reporterAddress, const boost::asio::ip::address& reported)
+	{
+		bool v4 = reported.is_v4 ();
+		// a peer reports the address it sees us from, it must be of the same family as its own
+		if (reporterAddress.is_v4 () != v4) return false;
+		// explicitly configured external address is never overridden by peers
+		std::string host; i2p::config::GetOption ("host", host);
+		if (!host.empty ())
+		{
+			boost::system::error_code ec;
+			auto configured = boost::asio::ip::make_address (host, ec);
+			if (!ec && configured.is_v4 () == v4)
+			{
+				if (configured != reported)
+					LogPrint (eLogInfo, "SSU2: Ignore external address ", reported, " reported by peer, host ", host, " is configured");
+				return false;
+			}
+		}
+		// nothing changes if it's our current address
+		auto addr = i2p::context.GetRouterInfo ().GetSSU2Address (v4);
+		if (addr && addr->host == reported) return true;
+
+		auto ts = i2p::util::GetSecondsSinceEpoch ();
+		std::lock_guard<std::mutex> l(m_ExternalAddressVoteMutex);
+		auto& reports = v4 ? m_ExternalAddressReportsV4 : m_ExternalAddressReportsV6;
+		// forget old reports and the previous report of this router
+		for (auto it = reports.begin (); it != reports.end ();)
+		{
+			if (ts > it->timestamp + SSU2_EXTERNAL_ADDRESS_REPORT_EXPIRATION || it->reporter == reporter)
+				it = reports.erase (it);
+			else
+				++it;
+		}
+		// a second router from another network must report the same address
+		for (const auto& it: reports)
+			if (it.reported == reported && !IsSameNetwork (it.reporterAddress, reporterAddress))
+			{
+				LogPrint (eLogInfo, "SSU2: External address ", reported, " confirmed by two routers");
+				reports.clear ();
+				return true;
+			}
+		LogPrint (eLogInfo, "SSU2: External address ", reported, " reported by ", reporterAddress, ", waiting for confirmation");
+		reports.push_front ({ reporter, reporterAddress, reported, ts });
+		if (reports.size () > SSU2_MAX_NUM_EXTERNAL_ADDRESS_REPORTS) reports.pop_back ();
+		return false;
+	}
+
 	void SSU2Server::SetVersion (int version)
 	{
 #if OPENSSL_PQ

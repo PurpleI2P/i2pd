@@ -18,6 +18,8 @@
 #include <mutex>
 #include <future>
 #include <memory>
+#include <atomic>
+#include <unordered_map>
 #include <boost/asio.hpp>
 #include "Base.h"
 #include "Identity.h"
@@ -42,6 +44,8 @@ namespace client
 	const uint16_t ADDRESS_RESPONSE_DATAGRAM_PORT = 54;
 
 	const size_t B33_ADDRESS_THRESHOLD = 52; // characters
+	const size_t MAX_CONSOLE_SUBSCRIPTIONS = 32;
+	const size_t MAX_SUBSCRIPTION_URL_LENGTH = 512;
 
 	struct Address
 	{
@@ -82,6 +86,23 @@ namespace client
 			virtual void ResetEtags () = 0;
 	};
 
+	struct AddressBookEntry
+	{
+		std::string name;
+		Address address;
+		uint64_t added; // seconds since epoch when it appeared, 0 if unknown
+	};
+
+	struct AddressBookSubscriptionInfo
+	{
+		enum Status { eNever = 0, eOK, eNotModified, eFailed };
+		std::string url;
+		bool fromConsole; // added in the web console, can be removed there
+		Status lastStatus;
+		uint64_t lastCheck; // seconds since epoch, 0 if never
+		int lastNewHosts;
+	};
+
 	class AddressBookSubscription;
 	class AddressResolver;
 	class AddressBook
@@ -103,7 +124,7 @@ namespace client
 
 			bool RecordExists (const std::string& address, const std::string& jump);
 
-			bool LoadHostsFromStream (std::istream&& f, bool is_update);
+			bool LoadHostsFromStream (std::istream&& f, bool is_update, int * numNewHosts = nullptr);
 			void DownloadComplete (bool success, const i2p::data::IdentHash& subscription, const std::string& etag, const std::string& lastModified);
 			//This method returns the ".b32.i2p" address
 			std::string ToAddress(const i2p::data::IdentHash& ident) { return GetB32Address(ident); }
@@ -111,6 +132,15 @@ namespace client
 
 			bool GetEtag (const i2p::data::IdentHash& subscription, std::string& etag, std::string& lastModified);
 			bool IsEnabled () const { return m_IsEnabled; }
+
+			// for the web console
+			std::vector<AddressBookEntry> GetEntries ();
+			std::vector<AddressBookSubscriptionInfo> GetSubscriptions ();
+			bool IsDownloading ();
+			std::string AddSubscription (const std::string& url); // returns error, empty on success
+			std::string RemoveSubscription (const std::string& url);
+			std::string FetchSubscription (const std::string& url); // starts download in background
+			static bool IsValidSubscriptionURL (const std::string& url);
 
 		private:
 
@@ -120,6 +150,10 @@ namespace client
 			void LoadHosts ();
 			void LoadSubscriptions ();
 			void LoadLocal ();
+			void LoadAddedTimes ();
+			void SaveAddedTimes (); // m_AddressBookMutex must be locked
+			bool SaveConsoleSubscriptions (); // m_SubscriptionsMutex must be locked
+			bool IsDownloadingLocked (); // m_SubscriptionsMutex must be locked
 
 			void HandleSubscriptionsUpdateTimer (const boost::system::error_code& ecode);
 
@@ -138,9 +172,11 @@ namespace client
 			std::map<uint32_t, std::string> m_Lookups; // nonce -> address
 			AddressBookStorage * m_Storage;
 			volatile bool m_IsLoaded;
+			std::unordered_map<std::string, uint64_t> m_AddedTimes; // name -> when it was added, guarded by m_AddressBookMutex
+			std::mutex m_SubscriptionsMutex; // m_Downloading, m_Subscriptions, m_ConsoleSubscriptions
 			std::future<void> m_Downloading;
 			int m_NumRetries;
-			std::vector<std::shared_ptr<AddressBookSubscription> > m_Subscriptions;
+			std::vector<std::shared_ptr<AddressBookSubscription> > m_Subscriptions, m_ConsoleSubscriptions;
 			std::shared_ptr<AddressBookSubscription> m_DefaultSubscription; // in case if we don't know any addresses yet
 			std::unique_ptr<boost::asio::steady_timer> m_SubscriptionsUpdateTimer, m_AddressCacheUpdateTimer;
 			bool m_IsEnabled;
@@ -152,6 +188,10 @@ namespace client
 
 			AddressBookSubscription (AddressBook& book, std::string_view link);
 			void CheckUpdates ();
+			const std::string& GetLink () const { return m_Link; };
+			AddressBookSubscriptionInfo::Status GetLastStatus () const { return m_LastStatus; };
+			uint64_t GetLastCheck () const { return m_LastCheck; };
+			int GetLastNewHosts () const { return m_LastNewHosts; };
 
 		private:
 
@@ -161,6 +201,11 @@ namespace client
 
 			AddressBook& m_Book;
 			std::string m_Link, m_Etag, m_LastModified;
+			std::atomic<AddressBookSubscriptionInfo::Status> m_LastStatus { AddressBookSubscriptionInfo::eNever };
+			std::atomic<uint64_t> m_LastCheck { 0 };
+			std::atomic<int> m_LastNewHosts { 0 };
+			bool m_NotModified = false;
+			int m_NumNewHosts = 0; // download thread only
 			i2p::data::IdentHash m_Ident;
 			// m_Etag must be surrounded by ""
 	};

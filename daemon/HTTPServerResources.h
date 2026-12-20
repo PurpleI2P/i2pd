@@ -448,7 +448,7 @@ a.button.selected, .btn.selected {
 	color: #ffffff;
 }
 .btn-sm { padding: 4px 9px; font-size: 12px; }
-input[type="text"], input[type="search"], input[type="number"], select {
+input[type="text"], input[type="search"], input[type="number"], input[type="url"], select {
 	background: var(--surface-alt);
 	color: var(--text);
 	border: 1px solid var(--border);
@@ -543,6 +543,9 @@ input:focus, select:focus { outline: 2px solid var(--accent-soft); border-color:
 .mt-10 { margin-top: 10px; }
 .mb-8 { margin-bottom: 8px; }
 .mb-12 { margin-bottom: 12px; }
+.mt-12 { margin-top: 12px; }
+.btn[aria-disabled="true"], .btn:disabled { opacity: .4; pointer-events: none; }
+.search-form { display: flex; gap: 6px; flex: 1; min-width: 200px; }
 th.col-btn { width: 5px; }
 th.col-id { width: 25px; }
 .icon-btn { padding: 2px 8px; font-size: 12px; line-height: 1.4; }

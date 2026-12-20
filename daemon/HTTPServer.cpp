@@ -7,6 +7,7 @@
 */
 
 #include <time.h>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -113,6 +114,7 @@ namespace http {
 	const char HTTP_PAGE_LEASESETS[] = "leasesets";
 	const char HTTP_PAGE_LOGS[] = "logs";
 	const char HTTP_PAGE_API_STATS[] = "api_stats";
+	const char HTTP_PAGE_ADDRESSBOOK[] = "addressbook";
 	const char HTTP_COMMAND_ENABLE_TRANSIT[] = "enable_transit";
 	const char HTTP_COMMAND_DISABLE_TRANSIT[] = "disable_transit";
 	const char HTTP_COMMAND_SHUTDOWN_START[] = "shutdown_start";
@@ -131,6 +133,11 @@ namespace http {
 	const char HTTP_COMMAND_RESET_SETTINGS[] = "reset_settings";
 	const char HTTP_COMMAND_RESEED[] = "reseed";
 	const char HTTP_COMMAND_CLEAR_LOGS[] = "clear_logs";
+	const char HTTP_COMMAND_ADDRESSBOOK_ADD_SUBSCRIPTION[] = "addressbook_add_subscription";
+	const char HTTP_COMMAND_ADDRESSBOOK_REMOVE_SUBSCRIPTION[] = "addressbook_remove_subscription";
+	const char HTTP_COMMAND_ADDRESSBOOK_FETCH_SUBSCRIPTION[] = "addressbook_fetch_subscription";
+	const size_t ADDRESSBOOK_PAGE_SIZE = 100;
+	const size_t ADDRESSBOOK_MAX_QUERY_LENGTH = 128;
 
 	static constexpr size_t MAX_METRICS_SAMPLES = 360; // 60 min at 10s interval
 	static std::mutex g_MetricsMutex;
@@ -807,6 +814,7 @@ namespace http {
 			navLink (HTTP_PAGE_TRANSIT_TUNNELS, tr("Transit Tunnels"));
 		navLink (HTTP_PAGE_TRANSPORTS, tr("Transports"));
 		navLink (HTTP_PAGE_I2P_TUNNELS, tr("I2P tunnels"));
+		navLink (HTTP_PAGE_ADDRESSBOOK, tr("Address book"));
 		if (i2p::client::context.GetSAMBridge ())
 			navLink (HTTP_PAGE_SAM_SESSIONS, tr("SAM sessions"));
 
@@ -1808,6 +1816,297 @@ namespace http {
 		  << "</section>\r\n";
 	}
 
+	static std::string UrlEncodeComponent (std::string_view str)
+	{
+		static const char hex[] = "0123456789ABCDEF";
+		std::string out;
+		out.reserve (str.length () * 3);
+		for (unsigned char ch: str)
+		{
+			if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+				ch == '-' || ch == '.' || ch == '_' || ch == '~')
+				out += (char)ch;
+			else
+			{
+				out += '%';
+				out += hex[ch >> 4];
+				out += hex[ch & 0x0F];
+			}
+		}
+		return out;
+	}
+
+	static std::string FormatLocalTime (uint64_t ts)
+	{
+		if (!ts) return "";
+		time_t t = (time_t)ts;
+		struct tm caltime;
+#ifdef _WIN32
+		if (localtime_s (&caltime, &t)) return "";
+#else
+		if (!localtime_r (&t, &caltime)) return "";
+#endif
+		char buf[64];
+		snprintf (buf, sizeof (buf), "%04d-%02d-%02d %02d:%02d", caltime.tm_year + 1900, caltime.tm_mon + 1,
+			caltime.tm_mday, caltime.tm_hour, caltime.tm_min);
+		return buf;
+	}
+
+	// only plain host names are turned into links, anything else from a subscription is shown as text
+	static bool IsLinkableHostName (std::string_view name)
+	{
+		if (name.length () <= 4 || name.length () > 255 || !name.ends_with (".i2p")) return false;
+		if (name.front () == '.' || name.front () == '-' || name.find ("..") != std::string_view::npos) return false;
+		for (char ch: name)
+			if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '.' || ch == '-'))
+				return false;
+		return true;
+	}
+
+	static char AddressBookLetter (std::string_view name)
+	{
+		if (name.empty ()) return '#';
+		char ch = name[0];
+		if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+		return (ch >= 'a' && ch <= 'z') ? ch : '#';
+	}
+
+	static void ShowAddressBookSubscriptions (std::stringstream& s, uint32_t token)
+	{
+		std::string webroot; i2p::config::GetOption("http.webroot", webroot);
+		auto& book = i2p::client::context.GetAddressBook ();
+		auto subscriptions = book.GetSubscriptions ();
+		bool downloading = book.IsDownloading ();
+		s << "<section class=\"card\">\r\n"
+		  << "  <div class=\"card-title\"><span>Subscriptions (" << subscriptions.size () << ")</span>";
+		if (downloading)
+			s << "<span class=\"pill pill-info\">Download running</span>";
+		s << "</div>\r\n"
+		  << "  <p class=\"field-hint\">A subscription is a hosts.txt file on an I2P site. New hosts are added, existing names are kept. "
+		  << "Subscriptions are checked every 12 hours, one at a time. Entries from the config file are read-only here.</p>\r\n";
+		if (subscriptions.empty ())
+			s << "  <div class=\"empty-note\">No subscriptions configured.</div>\r\n";
+		else
+		{
+			s << "  <table>\r\n<thead><tr><th>URL</th><th>Source</th><th>Last check</th><th>Result</th><th>New hosts</th><th></th></tr></thead>\r\n<tbody>\r\n";
+			for (const auto& it: subscriptions)
+			{
+				const char * pill = "pill-muted", * status = "never";
+				switch (it.lastStatus)
+				{
+					case i2p::client::AddressBookSubscriptionInfo::eOK: pill = "pill-ok"; status = "updated"; break;
+					case i2p::client::AddressBookSubscriptionInfo::eNotModified: pill = "pill-muted"; status = "not modified"; break;
+					case i2p::client::AddressBookSubscriptionInfo::eFailed: pill = "pill-err"; status = "failed"; break;
+					default: ;
+				}
+				s << "<tr><td class=\"tableitem\">" << HtmlEscape (it.url) << "</td>"
+				  << "<td>" << (it.fromConsole ? "console" : "config") << "</td>"
+				  << "<td class=\"tableitem\">" << (it.lastCheck ? FormatLocalTime (it.lastCheck) : "&#8212;") << "</td>"
+				  << "<td><span class=\"pill " << pill << "\">" << status << "</span></td>"
+				  << "<td class=\"tableitem\">" << (it.lastStatus == i2p::client::AddressBookSubscriptionInfo::eOK ? std::to_string (it.lastNewHosts) : "") << "</td>"
+				  << "<td><div class=\"actions-row\">"
+				  << "<form class=\"inline-form\" method=\"post\" action=\"" << webroot << "\">"
+				  << "<input type=\"hidden\" name=\"cmd\" value=\"" << HTTP_COMMAND_ADDRESSBOOK_FETCH_SUBSCRIPTION << "\">"
+				  << "<input type=\"hidden\" name=\"url\" value=\"" << HtmlEscape (it.url) << "\">"
+				  << "<input type=\"hidden\" name=\"token\" value=\"" << token << "\">"
+				  << "<button type=\"submit\" class=\"btn btn-sm\"" << (downloading ? " disabled" : "") << ">Fetch now</button></form>";
+				if (it.fromConsole)
+					s << "<form class=\"inline-form\" method=\"post\" action=\"" << webroot << "\">"
+					  << "<input type=\"hidden\" name=\"cmd\" value=\"" << HTTP_COMMAND_ADDRESSBOOK_REMOVE_SUBSCRIPTION << "\">"
+					  << "<input type=\"hidden\" name=\"url\" value=\"" << HtmlEscape (it.url) << "\">"
+					  << "<input type=\"hidden\" name=\"token\" value=\"" << token << "\">"
+					  << "<button type=\"submit\" class=\"btn btn-sm\">Remove</button></form>";
+				s << "</div></td></tr>\r\n";
+			}
+			s << "</tbody>\r\n  </table>\r\n";
+		}
+		s << "  <form class=\"actions-row mt-12\" method=\"post\" action=\"" << webroot << "\">\r\n"
+		  << "    <input type=\"hidden\" name=\"cmd\" value=\"" << HTTP_COMMAND_ADDRESSBOOK_ADD_SUBSCRIPTION << "\">\r\n"
+		  << "    <input type=\"hidden\" name=\"token\" value=\"" << token << "\">\r\n"
+		  << "    <input type=\"url\" name=\"url\" class=\"grow-input\" required maxlength=\"" << i2p::client::MAX_SUBSCRIPTION_URL_LENGTH
+		  << "\" placeholder=\"http://example.i2p/hosts.txt\" aria-label=\"Subscription URL\">\r\n"
+		  << "    <button type=\"submit\" class=\"btn btn-sm btn-primary\">Add subscription</button>\r\n"
+		  << "  </form>\r\n"
+		  << "  <p class=\"field-hint\">Only http:// URLs of .i2p sites. Added subscriptions are stored in addressbook/console-subscriptions.txt. "
+		  << "Download results are written to the <a href=\"" << webroot << "?page=" << HTTP_PAGE_LOGS << "\">log</a>.</p>\r\n"
+		  << "</section>\r\n";
+	}
+
+	static void ShowAddressBook (std::stringstream& s, std::map<std::string, std::string>& params, uint32_t token)
+	{
+		std::string webroot; i2p::config::GetOption("http.webroot", webroot);
+		auto& book = i2p::client::context.GetAddressBook ();
+		if (!book.IsEnabled ())
+		{
+			s << "<section class=\"card\"><div class=\"card-title\"><span>Address book</span></div>"
+			  << "<div class=\"empty-note\">The address book is disabled (addressbook.enabled = false).</div></section>\r\n";
+			return;
+		}
+
+		auto decodeParam = [&params](const char * name)
+		{
+			auto it = params.find (name);
+			if (it == params.end ()) return std::string ();
+			std::string tmp = it->second;
+			for (char& ch: tmp) if (ch == '+') ch = ' ';
+			return i2p::http::UrlDecode (tmp);
+		};
+		std::string view = decodeParam ("view");
+		if (view != "new" && view != "subs") view = "all";
+		std::string query = decodeParam ("q");
+		if (query.length () > ADDRESSBOOK_MAX_QUERY_LENGTH) query.resize (ADDRESSBOOK_MAX_QUERY_LENGTH);
+		boost::algorithm::trim (query);
+		std::string queryLower = boost::algorithm::to_lower_copy (query);
+		std::string letter = decodeParam ("letter");
+		if (letter.length () != 1 || !((letter[0] >= 'a' && letter[0] <= 'z') || letter[0] == '#')) letter.clear ();
+		size_t pageNum = 1;
+		auto pageParam = decodeParam ("p");
+		if (!pageParam.empty () && pageParam.length () <= 9 && pageParam.find_first_not_of ("0123456789") == std::string::npos)
+			pageNum = std::stoul (pageParam);
+		if (!pageNum) pageNum = 1;
+		// a pasted b32 address matches the destination column
+		std::string queryB32 = queryLower;
+		if (queryB32.starts_with ("http://")) queryB32 = queryB32.substr (7);
+		while (!queryB32.empty () && queryB32.back () == '/') queryB32.pop_back ();
+		if (queryB32.ends_with (".b32.i2p")) queryB32.resize (queryB32.length () - 8);
+		if (queryB32.length () < 4 || queryB32.find_first_not_of ("abcdefghijklmnopqrstuvwxyz234567") != std::string::npos)
+			queryB32.clear (); // can't be part of a base32 address
+
+		auto pageLink = [&](std::string_view v, std::string_view l, std::string_view q, size_t p)
+		{
+			std::string link = webroot + "?page=" + HTTP_PAGE_ADDRESSBOOK + "&amp;view=" + std::string (v);
+			if (!l.empty ()) link += "&amp;letter=" + UrlEncodeComponent (l);
+			if (!q.empty ()) link += "&amp;q=" + UrlEncodeComponent (q);
+			if (p > 1) link += "&amp;p=" + std::to_string (p);
+			return link;
+		};
+
+		std::vector<i2p::client::AddressBookEntry> entries;
+		if (view != "subs") entries = book.GetEntries ();
+		size_t numNew = 0;
+		std::array<size_t, 27> letterCounts {}; // '#', a-z
+		auto letterIndex = [](char ch) { return ch == '#' ? 0 : ch - 'a' + 1; };
+		for (const auto& it: entries)
+		{
+			letterCounts[letterIndex (AddressBookLetter (it.name))]++;
+			if (it.added) numNew++;
+		}
+
+		// tabs and search
+		s << "<section class=\"card\">\r\n"
+		  << "  <div class=\"card-title\"><span>Address book</span>";
+		if (view != "subs") s << "<span class=\"pill pill-muted\">" << entries.size () << " hosts</span>";
+		s << "</div>\r\n"
+		  << "  <div class=\"actions-row mb-12\">\r\n"
+		  << "    <a class=\"btn btn-sm" << (view == "all" ? " selected" : "") << "\" href=\"" << pageLink ("all", "", "", 1) << "\">All (A&#8211;Z)</a>\r\n"
+		  << "    <a class=\"btn btn-sm" << (view == "new" ? " selected" : "") << "\" href=\"" << pageLink ("new", "", "", 1) << "\">Newest" << (view != "subs" ? " (" + std::to_string (numNew) + ")" : std::string ()) << "</a>\r\n"
+		  << "    <a class=\"btn btn-sm" << (view == "subs" ? " selected" : "") << "\" href=\"" << pageLink ("subs", "", "", 1) << "\">Subscriptions</a>\r\n";
+		if (view != "subs")
+			s << "    <form class=\"search-form\" method=\"get\" action=\"" << webroot << "\" role=\"search\">"
+			  << "<input type=\"hidden\" name=\"page\" value=\"" << HTTP_PAGE_ADDRESSBOOK << "\">"
+			  << "<input type=\"hidden\" name=\"view\" value=\"" << view << "\">"
+			  << "<input type=\"search\" name=\"q\" class=\"grow-input\" value=\"" << HtmlEscape (query) << "\" maxlength=\"" << ADDRESSBOOK_MAX_QUERY_LENGTH
+			  << "\" placeholder=\"Search name or b32 address...\" aria-label=\"Search the address book\">"
+			  << "<button type=\"submit\" class=\"btn btn-sm\">Search</button></form>\r\n";
+		s << "  </div>\r\n";
+
+		if (view == "subs")
+		{
+			s << "</section>\r\n";
+			ShowAddressBookSubscriptions (s, token);
+			return;
+		}
+
+		if (view == "all")
+		{
+			// letter index, numbers and other characters are grouped under #
+			s << "  <div class=\"actions-row mb-12\" aria-label=\"Index\">\r\n"
+			  << "    <a class=\"btn btn-sm" << (letter.empty () ? " selected" : "") << "\" href=\"" << pageLink ("all", "", query, 1) << "\">All</a>\r\n";
+			std::string letters = "#abcdefghijklmnopqrstuvwxyz";
+			for (char ch: letters)
+			{
+				std::string l (1, ch);
+				auto count = letterCounts[letterIndex (ch)];
+				if (count)
+					s << "    <a class=\"btn btn-sm" << (letter == l ? " selected" : "") << "\" href=\"" << pageLink ("all", l, query, 1)
+					  << "\" title=\"" << count << " hosts\">" << (char)(ch == '#' ? '#' : ch - 'a' + 'A') << "</a>\r\n";
+				else
+					s << "    <span class=\"btn btn-sm\" aria-disabled=\"true\">" << (char)(ch == '#' ? '#' : ch - 'a' + 'A') << "</span>\r\n";
+			}
+			s << "  </div>\r\n";
+		}
+
+		// filter
+		std::vector<const i2p::client::AddressBookEntry *> list;
+		list.reserve (entries.size ());
+		for (const auto& it: entries)
+		{
+			if (view == "new" && !it.added) continue;
+			if (view == "all" && !letter.empty () && AddressBookLetter (it.name) != letter[0]) continue;
+			if (!queryLower.empty ())
+			{
+				if (!boost::algorithm::icontains (it.name, queryLower) &&
+					(queryB32.empty () || it.address.ToBase32 ().find (queryB32) == std::string::npos))
+					continue;
+			}
+			list.push_back (&it);
+		}
+		if (view == "new")
+			std::stable_sort (list.begin (), list.end (), [](const auto * a, const auto * b) { return a->added > b->added; });
+
+		size_t numPages = (list.size () + ADDRESSBOOK_PAGE_SIZE - 1) / ADDRESSBOOK_PAGE_SIZE;
+		if (numPages && pageNum > numPages) pageNum = numPages;
+		size_t first = (pageNum - 1) * ADDRESSBOOK_PAGE_SIZE;
+		size_t last = std::min (first + ADDRESSBOOK_PAGE_SIZE, list.size ());
+
+		if (!query.empty ())
+			s << "  <p class=\"field-hint\">" << list.size () << " matches for &quot;" << HtmlEscape (query) << "&quot;</p>\r\n";
+		if (list.empty ())
+		{
+			if (view == "new")
+				s << "  <div class=\"empty-note\">No new hosts yet. Hosts added by subscription updates, jump links or lookups after the initial download appear here.</div>\r\n";
+			else
+				s << "  <div class=\"empty-note\">No hosts found.</div>\r\n";
+		}
+		else
+		{
+			s << "  <table>\r\n<thead><tr><th>Host</th><th>Destination</th>" << (view == "new" ? "<th>Added</th>" : "") << "</tr></thead>\r\n<tbody>\r\n";
+			for (size_t i = first; i < last; i++)
+			{
+				const auto& e = *list[i];
+				std::string b32 = e.address.ToBase32 ();
+				s << "<tr><td>";
+				if (IsLinkableHostName (e.name))
+					s << "<a href=\"http://" << e.name << "/\" target=\"_blank\" rel=\"noopener noreferrer\">" << e.name << "</a>";
+				else
+					s << HtmlEscape (e.name);
+				s << "</td><td class=\"tableitem\">";
+				if (!b32.empty ())
+					s << "<a href=\"http://" << b32 << ".b32.i2p/\" target=\"_blank\" rel=\"noopener noreferrer\">" << b32 << ".b32.i2p</a>";
+				else
+					s << "invalid";
+				s << "</td>";
+				if (view == "new")
+					s << "<td class=\"tableitem\">" << FormatLocalTime (e.added) << "</td>";
+				s << "</tr>\r\n";
+			}
+			s << "</tbody>\r\n  </table>\r\n";
+			if (numPages > 1)
+			{
+				s << "  <div class=\"actions-row mt-12\">\r\n";
+				if (pageNum > 1)
+					s << "    <a class=\"btn btn-sm\" href=\"" << pageLink (view, letter, query, pageNum - 1) << "\">&#8592; Previous</a>\r\n";
+				s << "    <span class=\"pill pill-muted\">Page " << pageNum << " of " << numPages << " &#183; "
+				  << (first + 1) << "&#8211;" << last << " of " << list.size () << "</span>\r\n";
+				if (pageNum < numPages)
+					s << "    <a class=\"btn btn-sm\" href=\"" << pageLink (view, letter, query, pageNum + 1) << "\">Next &#8594;</a>\r\n";
+				s << "  </div>\r\n";
+			}
+		}
+		s << "  <p class=\"field-hint\">Links open through your browser's I2P HTTP proxy.</p>\r\n"
+		  << "</section>\r\n";
+	}
+
 	void ShowTransitTunnels (std::stringstream& s)
 	{
 		if (i2p::tunnel::tunnels.CountTransitTunnels())
@@ -2442,6 +2741,13 @@ namespace http {
 
 		bool isCommand = (req.method == "POST") || (queryParams.count ("cmd") > 0);
 		std::string activePage = isCommand ? std::string (HTTP_PAGE_COMMANDS) : page;
+		if (isCommand && req.method == "POST")
+		{
+			std::map<std::string, std::string> bodyParams;
+			ParseFormUrlEncoded (body, bodyParams);
+			if (bodyParams["cmd"].starts_with ("addressbook_"))
+				activePage = HTTP_PAGE_ADDRESSBOOK;
+		}
 
 		res.code = 200;
 		std::stringstream s;
@@ -2613,6 +2919,12 @@ namespace http {
 		{
 			uint32_t token = CreateToken ();
 			ShowLogs (s, token, params["level"]);
+		}
+		else if (page == HTTP_PAGE_ADDRESSBOOK)
+		{
+			// only the subscriptions view has forms
+			uint32_t token = (params["view"] == "subs") ? CreateToken () : 0;
+			ShowAddressBook (s, params, token);
 		}
 		else {
 			res.code = 400;
@@ -2959,6 +3271,43 @@ namespace http {
 			  << "<a class=\"btn btn-primary\" href=\"" << webroot << "?page=commands\">Back to settings</a> "
 			  << "<a class=\"btn\" href=\"" << webroot << "\">Dashboard</a></section>\r\n";
 			res.add_header("Refresh", redirect.c_str());
+			return;
+		}
+		else if (cmd == HTTP_COMMAND_ADDRESSBOOK_ADD_SUBSCRIPTION || cmd == HTTP_COMMAND_ADDRESSBOOK_REMOVE_SUBSCRIPTION ||
+			cmd == HTTP_COMMAND_ADDRESSBOOK_FETCH_SUBSCRIPTION)
+		{
+			auto& book = i2p::client::context.GetAddressBook ();
+			std::string url = params["url"];
+			boost::algorithm::trim (url);
+			std::string err, message;
+			if (cmd == HTTP_COMMAND_ADDRESSBOOK_ADD_SUBSCRIPTION)
+			{
+				err = book.AddSubscription (url);
+				message = "Subscription added";
+			}
+			else if (cmd == HTTP_COMMAND_ADDRESSBOOK_REMOVE_SUBSCRIPTION)
+			{
+				err = book.RemoveSubscription (url);
+				message = "Subscription removed";
+			}
+			else
+			{
+				err = book.FetchSubscription (url);
+				message = "Download started, the result appears in the subscriptions list when it is finished";
+			}
+			std::string back = webroot + "?page=" + HTTP_PAGE_ADDRESSBOOK + "&view=subs";
+			if (!err.empty ())
+			{
+				res.code = 400;
+				s << "<section class=\"card\"><div class=\"notice notice-err\"><strong>" << tr("ERROR") << ":</strong> " << HtmlEscape (err) << "</div>\r\n"
+				  << "<a class=\"btn btn-primary\" href=\"" << HtmlEscape (back) << "\">Back to subscriptions</a></section>\r\n";
+				return;
+			}
+			s << "<section class=\"card\"><div class=\"notice notice-ok\"><strong>" << tr("SUCCESS") << ":</strong> " << HtmlEscape (message) << "</div>\r\n"
+			  << "<a class=\"btn btn-primary\" href=\"" << HtmlEscape (back) << "\">Back to subscriptions</a>\r\n"
+			  << "<p class=\"field-hint\">" << tr("You will be redirected in %d seconds", COMMAND_REDIRECT_TIMEOUT) << "</p></section>\r\n";
+			redirect = std::to_string (COMMAND_REDIRECT_TIMEOUT) + "; url=" + back;
+			res.add_header ("Refresh", redirect.c_str ());
 			return;
 		}
 		else

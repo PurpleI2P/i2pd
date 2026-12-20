@@ -2180,7 +2180,11 @@ namespace transport
 			LogPrint (eLogInfo, "SSU2: Our external address is ", ep);
 			if (!ep.address ().is_unspecified () &&  !i2p::transport::transports.IsInReservedRange (ep.address ()))
 			{
-				i2p::context.UpdateAddress (ep.address ());
+				// a single peer must not be able to change our published address
+				auto remoteIdentity = GetRemoteIdentity ();
+				if (remoteIdentity && m_Server.ConfirmExternalAddress (remoteIdentity->GetIdentHash (),
+					m_RemoteEndpoint.address (), ep.address ()))
+					i2p::context.UpdateAddress (ep.address ());
 				// check our port
 				bool isV4 = ep.address ().is_v4 ();
 				if (ep.port () != m_Server.GetPort (isV4))

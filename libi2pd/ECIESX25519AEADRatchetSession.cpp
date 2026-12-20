@@ -395,6 +395,7 @@ namespace garlic
 	{
 		if (len < 3) return;
 		size_t offset = 0;
+		int numNextKeyBlocks = 0;
 		// the block header is three bytes: without all of them the size field below
 		// would be read past the end of the payload
 		while (offset + 3 <= len)
@@ -417,7 +418,11 @@ namespace garlic
 				break;
 				case eECIESx25519BlkNextKey:
 					LogPrint (eLogDebug, "Garlic: Next key");
-					if (receiveTagset)
+					// a peer sends at most one forward and one reverse key per message,
+					// every forward key costs a DH and a new receive tagset
+					if (++numNextKeyBlocks > ECIESX25519_MAX_NUM_NEXT_KEY_BLOCKS)
+						LogPrint (eLogWarning, "Garlic: Too many next key blocks in one message. Ignored");
+					else if (receiveTagset)
 						HandleNextKey (buf + offset, size, receiveTagset);
 					else
 						LogPrint (eLogError, "Garlic: Unexpected next key block");
@@ -518,13 +523,29 @@ namespace garlic
 		{
 			uint16_t keyID = bufbe16toh (buf); buf += 2; // keyID
 			bool newKey = flag & ECIESX25519_NEXT_KEY_REQUEST_REVERSE_KEY_FLAG;
+			if (m_NextReceiveRatchet && keyID == m_NextReceiveRatchet->keyID && newKey == m_NextReceiveRatchet->newKey)
+			{
+				LogPrint (eLogDebug, "Garlic: Duplicate ", newKey ? "new" : "old", " key ", keyID, " received");
+				return;
+			}
+			// every forward key costs a DH and a new receive tagset, a peer can't chain them
+			// faster than it sends messages on the current tagset
+			if (receiveTagset->GetNumReceived () < ECIESX25519_MIN_RECEIVED_BEFORE_NEXT_KEY)
+			{
+				LogPrint (eLogWarning, "Garlic: Next key ", keyID, " received after only ", receiveTagset->GetNumReceived (),
+					" messages on tagset ", receiveTagset->GetTagSetID (), ". Ignored");
+				return;
+			}
 			if (!m_NextReceiveRatchet)
 				m_NextReceiveRatchet.reset (new DHRatchet ());
 			else
 			{
-				if (keyID == m_NextReceiveRatchet->keyID && newKey == m_NextReceiveRatchet->newKey)
+				// only one next receive tagset may be pending, the peer must use it before sending another key
+				auto pending = m_PendingNextReceiveTagset.lock ();
+				if (pending && pending != receiveTagset &&
+					i2p::util::GetSecondsSinceEpoch () < m_PendingNextReceiveTagsetTimestamp + ECIESX25519_PENDING_NEXT_TAGSET_TIMEOUT)
 				{
-					LogPrint (eLogDebug, "Garlic: Duplicate ", newKey ? "new" : "old", " key ", keyID, " received");
+					LogPrint (eLogWarning, "Garlic: Next key ", keyID, " received while tagset ", pending->GetTagSetID (), " is not used yet. Ignored");
 					return;
 				}
 				m_NextReceiveRatchet->keyID = keyID;
@@ -569,6 +590,8 @@ namespace garlic
 			GenerateMoreReceiveTags (newTagset, (GetOwner () && GetOwner ()->GetNumRatchetInboundTags () > 0) ?
 				GetOwner ()->GetNumRatchetInboundTags () : ECIESX25519_MAX_NUM_GENERATED_TAGS);
 			receiveTagset->Expire ();
+			m_PendingNextReceiveTagset = newTagset;
+			m_PendingNextReceiveTagsetTimestamp = i2p::util::GetSecondsSinceEpoch ();
 
 			LogPrint (eLogDebug, "Garlic: Next receive tagset ", tagsetID, " created");
 			m_SendReverseKey = true;
@@ -1018,6 +1041,12 @@ namespace garlic
 			case eSessionStateEstablished:
 				if (m_SendReverseKey && receiveTagset->GetTagSetID () == m_NextReceiveRatchet->GetReceiveTagSetID ())
 					m_SendReverseKey = false; // tag received on new tagset
+				if (receiveTagset)
+				{
+					receiveTagset->MessageReceived ();
+					if (m_PendingNextReceiveTagset.lock () == receiveTagset)
+						m_PendingNextReceiveTagset.reset (); // peer switched to it
+				}
 				if (receiveTagset->IsNS ())
 				{
 					// our of sequence NSR
