@@ -69,6 +69,18 @@ set(test-aes_SRCS
   test-aes.cpp
 )
 
+set(test-http-client-address_SRCS
+  test-http-client-address.cpp
+)
+
+set(test-ntcp2-routerinfo_SRCS
+  test-ntcp2-routerinfo.cpp
+)
+
+set(test-reseed-cancel_SRCS
+  test-reseed-cancel.cpp
+)
+
 add_executable(test-http-merge_chunked ${test-http-merge_chunked_SRCS})
 add_executable(test-http-req ${test-http-req_SRCS})
 add_executable(test-http-res ${test-http-res_SRCS})
@@ -82,6 +94,10 @@ add_executable(test-blinding ${test-blinding_SRCS})
 add_executable(test-elligator ${test-elligator_SRCS})
 add_executable(test-eddsa ${test-eddsa_SRCS})
 add_executable(test-aes ${test-aes_SRCS})
+add_executable(test-http-client-address ${test-http-client-address_SRCS})
+add_executable(test-ntcp2-routerinfo ${test-ntcp2-routerinfo_SRCS})
+add_executable(test-reseed-cancel ${test-reseed-cancel_SRCS})
+target_compile_options(test-ntcp2-routerinfo PRIVATE -fno-access-control)
 
 set(LIBS
   libi2pd
@@ -107,6 +123,9 @@ target_link_libraries(test-blinding ${LIBS})
 target_link_libraries(test-elligator ${LIBS})
 target_link_libraries(test-eddsa ${LIBS})
 target_link_libraries(test-aes ${LIBS})
+target_link_libraries(test-http-client-address ${LIBS})
+target_link_libraries(test-ntcp2-routerinfo ${LIBS})
+target_link_libraries(test-reseed-cancel ${LIBS})
 
 add_test(test-http-merge_chunked ${TEST_PATH}/test-http-merge_chunked)
 add_test(test-http-req ${TEST_PATH}/test-http-req)
@@ -121,3 +140,6 @@ add_test(test-blinding ${TEST_PATH}/test-blinding)
 add_test(test-elligator ${TEST_PATH}/test-elligator)
 add_test(test-eddsa ${TEST_PATH}/test-eddsa)
 add_test(test-aes ${TEST_PATH}/test-aes)
+add_test(test-http-client-address ${TEST_PATH}/test-http-client-address)
+add_test(test-ntcp2-routerinfo ${TEST_PATH}/test-ntcp2-routerinfo)
+add_test(test-reseed-cancel ${TEST_PATH}/test-reseed-cancel)
