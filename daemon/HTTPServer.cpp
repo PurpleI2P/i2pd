@@ -132,6 +132,7 @@ namespace http {
 	const char HTTP_COMMAND_SAVE_SETTINGS[] = "save_settings";
 	const char HTTP_COMMAND_RESET_SETTINGS[] = "reset_settings";
 	const char HTTP_COMMAND_RESEED[] = "reseed";
+	const char REG_I2P_ORIGIN[] = "http://shx5vqsw7usdaunyzr2qmes2fq37oumybpudrd4jjj4e4vk4uusa.b32.i2p";
 	const char HTTP_COMMAND_CLEAR_LOGS[] = "clear_logs";
 	const char HTTP_COMMAND_ADDRESSBOOK_ADD_SUBSCRIPTION[] = "addressbook_add_subscription";
 	const char HTTP_COMMAND_ADDRESSBOOK_REMOVE_SUBSCRIPTION[] = "addressbook_remove_subscription";
@@ -3135,7 +3136,8 @@ namespace http {
 						dest->Sign ((uint8_t *)out.str ().c_str (), out.str ().length (), signature);
 						auto sig = i2p::data::ByteStreamToBase64 (signature, signatureLen);
 						out << "#!sig=" << sig;
-						s << "<b>" << tr("SUCCESS") << "</b>:<br>\r\n<form action=\"http://shx5vqsw7usdaunyzr2qmes2fq37oumybpudrd4jjj4e4vk4uusa.b32.i2p/add\" method=\"post\" rel=\"noreferrer\" target=\"_blank\">\r\n"
+						m_FormAction = REG_I2P_ORIGIN;
+						s << "<b>" << tr("SUCCESS") << "</b>:<br>\r\n<form action=\"" << REG_I2P_ORIGIN << "/add\" method=\"post\" rel=\"noreferrer\" target=\"_blank\">\r\n"
 						     "<textarea readonly name=\"record\" cols=\"80\" rows=\"10\">" << HtmlEscape (out.str ()) << "</textarea>\r\n<br>\r\n<br>\r\n"
 						     "<b>" << tr("Register at reg.i2p") << ":</b>\r\n<br>\r\n"
 						     "<b>" << tr("Description") << ":</b>\r\n<input type=\"text\" maxlength=\"64\" name=\"desc\" placeholder=\"" << tr("A bit information about service on domain") << "\">\r\n"
@@ -3338,10 +3340,10 @@ namespace http {
 	void HTTPConnection::SendReply (HTTPRes&& reply, std::string_view content, std::string_view contentType)
 	{
 		// strict CSP: scripts and styles only from console.js/console.css, no inline code,
-		// no HTML string sinks (Trusted Types), no framing, no foreign form targets
-		reply.add_header("Content-Security-Policy",
+		// no HTML string sinks (Trusted Types), no framing, no foreign form targets except reg.i2p registration
+		reply.add_header("Content-Security-Policy", std::string (
 			"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
-			"form-action 'self'; frame-ancestors 'none'; base-uri 'none'; "
+			"form-action 'self'") + (m_FormAction.empty () ? "" : " " + m_FormAction) + "; frame-ancestors 'none'; base-uri 'none'; "
 			"require-trusted-types-for 'script'; trusted-types 'none'");
 		reply.add_header("X-Frame-Options", "DENY");
 		reply.add_header("X-Content-Type-Options", "nosniff");

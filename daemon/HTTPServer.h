@@ -78,6 +78,7 @@ namespace http
 			std::string user;
 			std::string pass;
 			std::string expected_host;
+			std::string m_FormAction; // foreign form target allowed by CSP of this reply
 
 			static std::unordered_map<uint32_t, uint32_t> m_Tokens; // token->timestamp in seconds
 	};
