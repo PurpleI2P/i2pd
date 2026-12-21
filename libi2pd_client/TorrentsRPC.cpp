@@ -1137,7 +1137,12 @@ namespace torrents
 						}
 
 						static constexpr std::string_view appjson { "application/json" };
-						if (request[boost::beast::http::field::content_type].starts_with (appjson))
+						// transmission-remote sends JSON with libcurl's default type. A browser can send this type
+						// cross-origin without a preflight, but not without Origin or Sec-Fetch-Site
+						static constexpr std::string_view urlencoded { "application/x-www-form-urlencoded" };
+						auto contentType = HeaderValue (request, "Content-Type");
+						if (contentType.starts_with (appjson) || (contentType == urlencoded &&
+							HeaderValue (request, "Origin").empty () && HeaderValue (request, "Sec-Fetch-Site").empty ()))
 						{
 
 							JSONRPCHandler jsonHandler (tunnel);
