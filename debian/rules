@@ -4,6 +4,8 @@ export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 
 include /usr/share/dpkg/architecture.mk
 
+# hardening=+all sets level 2 only
+export DEB_CPPFLAGS_MAINT_APPEND  = -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3
 export DEB_CXXFLAGS_MAINT_APPEND  = -Wall -pedantic
 export DEB_LDFLAGS_MAINT_APPEND =
 
