@@ -9,12 +9,16 @@
 #ifndef RESEED_H
 #define RESEED_H
 
+#include <atomic>
+#include <condition_variable>
 #include <iostream>
+#include <mutex>
 #include <string>
 #include <vector>
 #include <map>
 #include <filesystem>
 #include <boost/asio.hpp>
+#include <boost/beast/core/tcp_stream.hpp>
 #include "Identity.h"
 #include "Crypto.h"
 #include "HTTP.h"
@@ -29,6 +33,7 @@ namespace data
 	constexpr int RESEED_WAITING_INTERVAL = 30; // in second
 	constexpr int RESEED_GIVEUP_TIMEOUT = 180; // in seconds
 	constexpr int RESEED_MAX_NUM_REDIRECTS = 5;
+	constexpr int RESEED_CANCEL_CHECK_INTERVAL = 200; // in milliseconds
 
 	class Reseeder
 	{
@@ -39,6 +44,7 @@ namespace data
 			Reseeder();
 			~Reseeder();
 			void Bootstrap ();
+			void Cancel (); // from another thread, makes Bootstrap return soon
 			int ReseedFromServers ();
 			int ProcessSU3File (const std::filesystem::path& filename);
 			int ProcessZIPFile (const std::filesystem::path& filename);
@@ -47,6 +53,7 @@ namespace data
 
 		private:
 
+			void Run (boost::asio::io_context& service, boost::beast::tcp_stream& s); // until all handlers are done or cancelled
 			int ReseedFromSU3Url (const std::string& url, bool isHttps = true);
 			void LoadCertificate (const std::string& filename);
 
@@ -63,6 +70,9 @@ namespace data
 		private:
 
 			std::map<std::string, PublicKey> m_SigningKeys;
+			std::atomic<bool> m_IsCancelled { false };
+			std::mutex m_CancelMutex;
+			std::condition_variable m_Cancelled;
 	};
 }
 }

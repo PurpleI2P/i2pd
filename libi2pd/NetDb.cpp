@@ -39,7 +39,7 @@ namespace data
 {
 	NetDb netdb;
 
-	NetDb::NetDb (): m_IsRunning (false), m_Thread (nullptr), m_Reseeder (nullptr),
+	NetDb::NetDb (): m_IsRunning (false), m_Thread (nullptr),
 		m_Storage("netDb", "r", "routerInfo-", "dat"), m_PersistProfiles (true),
 		m_NetDbPersistInterval (NETDB_MIN_PERSIST_INTERVAL*1000LL),
 		m_LastExploratorySelectionUpdateTime (0), m_Rng(i2p::util::GetRngSeed ())
@@ -49,7 +49,6 @@ namespace data
 	NetDb::~NetDb ()
 	{
 		Stop ();
-		delete m_Reseeder;
 	}
 
 	void NetDb::Start ()
@@ -100,6 +99,7 @@ namespace data
 
 	void NetDb::Stop ()
 	{
+		StopReseed ();
 		if (m_Requests)
 			m_Requests->Stop ();
 		if (m_IsRunning)
@@ -170,8 +170,6 @@ namespace data
 					}
 				}
 				if (!m_IsRunning) break;
-				if (m_ReseedRequested.exchange (false))
-					Reseed ();
 				if (!i2p::transport::transports.IsOnline () || !i2p::transport::transports.IsRunning ())
 					continue; // don't manage netdb when offline or transports are not running
 
@@ -536,13 +534,43 @@ namespace data
 
 	void NetDb::Reseed ()
 	{
-		if (!m_Reseeder)
-		{
-			m_Reseeder = new Reseeder ();
-			m_Reseeder->LoadCertificates (); // we need certificates for SU3 verification
-		}
-
+		m_Reseeder = std::make_unique<Reseeder> ();
+		m_Reseeder->LoadCertificates (); // we need certificates for SU3 verification
 		m_Reseeder->Bootstrap ();
+	}
+
+	bool NetDb::RequestReseed ()
+	{
+		std::lock_guard<std::mutex> l(m_ReseedMutex);
+		if (!m_IsRunning || m_IsReseeding) return false;
+		if (m_ReseedThread.joinable ()) m_ReseedThread.join (); // previous one is done
+		m_Reseeder = std::make_unique<Reseeder> ();
+		m_IsReseeding = true;
+		m_ReseedThread = std::thread ([this]()
+			{
+				i2p::util::SetThreadName ("Reseed");
+				try
+				{
+					m_Reseeder->LoadCertificates ();
+					m_Reseeder->Bootstrap ();
+				}
+				catch (std::exception& ex)
+				{
+					LogPrint (eLogError, "NetDb: Reseed exception: ", ex.what ());
+				}
+				m_IsReseeding = false;
+			});
+		return true;
+	}
+
+	void NetDb::StopReseed ()
+	{
+		std::lock_guard<std::mutex> l(m_ReseedMutex);
+		if (m_ReseedThread.joinable ())
+		{
+			m_Reseeder->Cancel ();
+			m_ReseedThread.join ();
+		}
 	}
 
 	void NetDb::ReseedFromFloodfill(const RouterInfo & ri, int numRouters, int numFloodfills)

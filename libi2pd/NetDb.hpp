@@ -111,8 +111,7 @@ namespace data
 			void PostI2NPMsg (std::shared_ptr<const I2NPMessage> msg);
 			void PostDatabaseSearchReplyMsg (std::shared_ptr<const I2NPMessage> msg); // to NetdbReq thread
 
-			void Reseed ();
-			void RequestReseed () { m_ReseedRequested.store (true, std::memory_order_relaxed); m_Queue.WakeUp (); }
+			bool RequestReseed (); // in a separate thread, returns false if not running or another reseed is still in progress
 			Families& GetFamilies () { return m_Families; };
 
 			// for web interface
@@ -129,7 +128,7 @@ namespace data
 			/** visit N random router that match using filter, then visit them with a visitor, return number of RouterInfos that were visited */
 			size_t VisitRandomRouterInfos(RouterInfoFilter f, RouterInfoVisitor v, size_t n);
 
-			void ClearRouterInfos () { m_RouterInfos.clear (); };
+			void ClearRouterInfos () { std::lock_guard<std::mutex> l(m_RouterInfosMutex); m_RouterInfos.clear (); };
 			template<typename... TArgs>
 			std::shared_ptr<RouterInfo::Buffer> NewRouterInfoBuffer (TArgs&&... args)
 			{
@@ -176,6 +175,9 @@ namespace data
 			void HandleDatabaseStoreMsg (std::shared_ptr<const I2NPMessage> msg);
 			void HandleDatabaseLookupMsg (std::shared_ptr<const I2NPMessage> msg);
 
+			void Reseed (); // blocks
+			void StopReseed ();
+
 		private:
 
 			i2p::util::MemoryPoolMt<RouterInfo::Buffer> m_RouterInfoBuffersPool;
@@ -192,13 +194,15 @@ namespace data
 			mutable std::mutex m_FloodfillsMutex;
 			DHTTable m_Floodfills;
 
-			bool m_IsRunning;
-			std::atomic<bool> m_ReseedRequested { false };
+			std::atomic<bool> m_IsRunning;
 			std::thread * m_Thread;
 			i2p::util::Queue<std::shared_ptr<const I2NPMessage> > m_Queue; // of I2NPDatabaseStoreMsg
 
 			GzipInflator m_Inflator;
-			Reseeder * m_Reseeder;
+			std::unique_ptr<Reseeder> m_Reseeder; // new one for each reseed
+			std::mutex m_ReseedMutex; // m_Reseeder, m_ReseedThread
+			std::thread m_ReseedThread;
+			std::atomic<bool> m_IsReseeding { false };
 			Families m_Families;
 			i2p::fs::HashedStorage m_Storage;
 

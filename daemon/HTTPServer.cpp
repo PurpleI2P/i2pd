@@ -3166,7 +3166,12 @@ namespace http {
 		}
 		else if (cmd == HTTP_COMMAND_RESEED)
 		{
-			i2p::data::netdb.RequestReseed ();
+			if (!i2p::data::netdb.RequestReseed ())
+			{
+				s << "<div class=\"notice notice-err\"><strong>" << tr("ERROR") << ":</strong> A reseed is already in progress.</div>\r\n";
+				s << "<a class=\"btn\" href=\"" << webroot << "?page=commands\">" << tr("Back to commands list") << "</a>\r\n";
+				return;
+			}
 		}
 		else if (cmd == HTTP_COMMAND_CLEAR_LOGS)
 		{

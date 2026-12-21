@@ -85,18 +85,32 @@ namespace data
 			{
 				num = ReseedFromServers ();
 				if (num) break; // success or no reseed servers specified
+				if (m_IsCancelled) break;
 
 				if (i2p::util::GetMonotonicSeconds () < start + RESEED_GIVEUP_TIMEOUT)
 				{
 					LogPrint (eLogWarning, "Reseed: Failed to reseed from servers. Waiting for ", RESEED_WAITING_INTERVAL, " seconds");
-					std::this_thread::sleep_for (std::chrono::seconds(RESEED_WAITING_INTERVAL));
+					std::unique_lock<std::mutex> l(m_CancelMutex);
+					if (m_Cancelled.wait_for (l, std::chrono::seconds(RESEED_WAITING_INTERVAL), [this]() { return m_IsCancelled.load (); }))
+						break;
 				}
 				else
 					break; // give up
 			}
-			if (num <= 0)
+			if (m_IsCancelled)
+				LogPrint (eLogInfo, "Reseed: Cancelled");
+			else if (num <= 0)
 				LogPrint (eLogWarning, "Reseed: Failed to reseed from servers. Give up");
 		}
+	}
+
+	void Reseeder::Cancel ()
+	{
+		{
+			std::lock_guard<std::mutex> l(m_CancelMutex);
+			m_IsCancelled = true;
+		}
+		m_Cancelled.notify_all ();
 	}
 
 	/**
@@ -137,7 +151,7 @@ namespace data
 		if (reseedAttempts)
 		{
 			std::mt19937 rng(i2p::util::GetRngSeed ());
-			for (int i = 0; i < reseedAttempts; i++)
+			for (int i = 0; i < reseedAttempts && !m_IsCancelled; i++)
 			{
 				auto ind = rng () % numReseeds;
 				bool isHttps = ind < httpsReseedHostList.size ();
@@ -614,10 +628,19 @@ namespace data
 		LogPrint (eLogInfo, "Reseed: ", numCertificates, " certificates loaded");
 	}
 
-	static void Run (boost::asio::io_context& service)
+	void Reseeder::Run (boost::asio::io_context& service, boost::beast::tcp_stream& s)
 	{
 		service.restart ();
-		service.run ();
+		while (!service.stopped ())
+		{
+			if (m_IsCancelled)
+			{
+				s.close ();
+				service.run (); // handlers refer to caller's variables, let them finish with an error
+				break;
+			}
+			service.run_for (std::chrono::milliseconds (RESEED_CANCEL_CHECK_INTERVAL));
+		}
 	}
 
 	std::string Reseeder::HttpsRequest (const std::string& address, int numRedirects)
@@ -668,7 +691,7 @@ namespace data
 			{
 				tcp.expires_after (std::chrono::seconds (RESEED_CONNECT_TIMEOUT));
 				tcp.async_connect (*it.begin (), [&ecode](const boost::system::error_code& ec) { ecode = ec; });
-				Run (service);
+				Run (service, tcp);
 				if(!ecode)
 				{
 					tcp.expires_after (std::chrono::seconds (RESEED_EXCHANGE_TIMEOUT));
@@ -680,7 +703,7 @@ namespace data
 						if (!auth.empty ())
 							proxyReq.set (boost::beast::http::field::proxy_authorization, auth);
 						boost::beast::http::async_write (tcp, proxyReq, [&ecode](const boost::system::error_code& ec, size_t) { ecode = ec; });
-						Run (service);
+						Run (service, tcp);
 						if (ecode)
 						{
 							LogPrint(eLogError, "Reseed: HTTP CONNECT write error: ", ecode.message());
@@ -690,7 +713,7 @@ namespace data
 						boost::beast::http::response_parser<boost::beast::http::empty_body> proxyRes;
 						proxyRes.skip (true); // a reply to CONNECT has no body
 						boost::beast::http::async_read (tcp, buffer, proxyRes, [&ecode](const boost::system::error_code& ec, size_t) { ecode = ec; });
-						Run (service);
+						Run (service, tcp);
 						if (ecode)
 						{
 							LogPrint(eLogError, "Reseed: HTTP CONNECT read error: ", ecode.message());
@@ -708,7 +731,7 @@ namespace data
 						// TODO: support username/password auth etc
 						i2p::transport::Socks5Handshake (tcp, std::make_pair(url.host, url.port),
 							[&ecode](const boost::system::error_code& ec) { ecode = ec; });
-						Run (service);
+						Run (service, tcp);
 						if (ecode)
 						{
 							LogPrint (eLogError, "Reseed: SOCKS handshake failed: ", ecode.message());
@@ -741,7 +764,7 @@ namespace data
 					{
 						tcp.expires_after (std::chrono::seconds (RESEED_CONNECT_TIMEOUT));
 						tcp.async_connect (ep, [&ecode](const boost::system::error_code& ec) { ecode = ec; });
-						Run (service);
+						Run (service, tcp);
 						if (!ecode)
 						{
 							LogPrint (eLogDebug, "Reseed: Connected to ", ep.address ());
@@ -762,7 +785,7 @@ namespace data
 		{
 			SSL_set_tlsext_host_name(s.native_handle(), url.host.c_str ());
 			s.async_handshake (boost::asio::ssl::stream_base::client, [&ecode](const boost::system::error_code& ec) { ecode = ec; });
-			Run (service);
+			Run (service, tcp);
 			if (!ecode)
 			{
 				LogPrint (eLogDebug, "Reseed: Connected to ", url.host, ":", url.port);
@@ -786,14 +809,14 @@ namespace data
 		req.set (boost::beast::http::field::host, url.ipv6 ? "[" + url.host + "]" : url.host);
 		req.set (boost::beast::http::field::user_agent, "Wget/1.11.4");
 		boost::beast::http::async_write (s, req, [&ecode](const boost::system::error_code& ec, size_t) { ecode = ec; });
-		Run (service);
+		Run (service, boost::beast::get_lowest_layer (s));
 
 		boost::beast::flat_buffer buffer;
 		boost::beast::http::response<boost::beast::http::string_body> res;
 		if (!ecode)
 		{
 			boost::beast::http::async_read (s, buffer, res, [&ecode](const boost::system::error_code& ec, size_t) { ecode = ec; });
-			Run (service);
+			Run (service, boost::beast::get_lowest_layer (s));
 		}
 		if (ecode)
 		{
@@ -861,7 +884,7 @@ namespace data
 					LogPrint (eLogDebug, "Reseed: Yggdrasil: Resolved to ", ep.address ());
 					s.expires_after (std::chrono::seconds (2*RESEED_CONNECT_TIMEOUT));
 					s.async_connect (ep, [&ecode](const boost::system::error_code& ec) { ecode = ec; });
-					Run (service);
+					Run (service, s);
 					if (!ecode)
 					{
 						connected = true;
