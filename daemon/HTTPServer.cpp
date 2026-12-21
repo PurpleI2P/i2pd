@@ -2580,11 +2580,17 @@ namespace http {
 	constexpr uint64_t WEBCONSOLE_AUTH_LOCKOUT = 300; // seconds
 	constexpr size_t WEBCONSOLE_AUTH_MAX_TRACKED = 1024;
 
-	std::string HTTPConnection::GetClientAddress () const
+	std::string HTTPConnection::GetClientAddress (const HTTPReq & req) const
 	{
 		boost::system::error_code ec;
 		auto ep = m_Socket->remote_endpoint (ec);
-		return ec ? std::string ("unknown") : ep.address ().to_string ();
+		if (ec) return "unknown";
+		std::string forwardedFor, trustedProxies;
+		for (const auto& it: req.headers)
+			if (boost::iequals (it.first, "X-Forwarded-For"))
+				forwardedFor += (forwardedFor.empty () ? "" : ",") + it.second;
+		i2p::config::GetOption ("http.trustedproxies", trustedProxies);
+		return i2p::http::GetClientAddress (ep.address (), forwardedFor, trustedProxies);
 	}
 
 	uint64_t HTTPConnection::GetAuthLockoutRemaining (const std::string& client) const
@@ -2682,7 +2688,7 @@ namespace http {
 
 		if (needAuth)
 		{
-			auto client = GetClientAddress ();
+			auto client = GetClientAddress (req);
 			auto lockout = GetAuthLockoutRemaining (client);
 			if (lockout > 0)
 			{

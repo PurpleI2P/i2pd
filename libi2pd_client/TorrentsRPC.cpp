@@ -30,6 +30,7 @@
 #include <openssl/rand.h>
 #include "Base.h"
 #include "Log.h"
+#include "Config.h"
 #include "HTTP.h"
 #include "Timestamp.h"
 #include "Torrents.h"
@@ -1038,11 +1039,20 @@ namespace torrents
 		}
 	}
 
-	std::string TorrentsRPCSession::GetClientAddress () const
+	std::string TorrentsRPCSession::GetClientAddress (const boost::beast::http::request<boost::beast::http::string_body>& req) const
 	{
 		boost::system::error_code ec;
 		auto ep = m_Socket.remote_endpoint (ec);
-		return ec ? std::string ("unknown") : ep.address ().to_string ();
+		if (ec) return "unknown";
+		std::string forwardedFor, trustedProxies;
+		auto headers = req.equal_range ("X-Forwarded-For");
+		for (auto it = headers.first; it != headers.second; ++it)
+		{
+			if (!forwardedFor.empty ()) forwardedFor += ',';
+			forwardedFor.append (it->value ().data (), it->value ().size ());
+		}
+		i2p::config::GetOption ("http.trustedproxies", trustedProxies);
+		return i2p::http::GetClientAddress (ep.address (), forwardedFor, trustedProxies);
 	}
 
 	void TorrentsRPCSession::ReceiveRequest ()
@@ -1083,19 +1093,21 @@ namespace torrents
 					{
 						std::string_view rpcPath { path.data (), path.size () };
 						bool authRequired = m_Server.IsAuthRequired (rpcPath);
-						auto client = GetClientAddress ();
-						if (authRequired && m_Server.GetAuthLockoutRemaining (client))
+						auto client = GetClientAddress (request);
+						auto authHeader = HeaderValue (request, "Authorization");
+						bool fromWebUI = (HeaderValue (request, "X-Requested-With") == "i2pd-web");
+						// the web UI authenticates with its HttpOnly session cookie; the custom header
+						// can't be sent cross-origin without a CORS preflight, which is never granted
+						bool authorized = fromWebUI && authHeader.empty () &&
+							m_Server.CheckWebSession (tunnel, HeaderValue (request, "Cookie"));
+						// lockout stops password guessing, who is signed in already may go on
+						if (!authorized && authRequired && m_Server.GetAuthLockoutRemaining (client))
 						{
 							SendResponse (boost::beast::http::status::too_many_requests);
 							return;
 						}
-						auto authHeader = HeaderValue (request, "Authorization");
-						bool fromWebUI = (HeaderValue (request, "X-Requested-With") == "i2pd-web");
-						bool authorized = m_Server.CheckAuth (rpcPath, authHeader);
-						// the web UI authenticates with its HttpOnly session cookie; the custom header
-						// can't be sent cross-origin without a CORS preflight, which is never granted
-						if (!authorized && fromWebUI && authHeader.empty ())
-							authorized = m_Server.CheckWebSession (tunnel, HeaderValue (request, "Cookie"));
+						if (!authorized)
+							authorized = m_Server.CheckAuth (rpcPath, authHeader);
 						if (authRequired && !authHeader.empty ())
 							m_Server.RecordAuthResult (client, authorized);
 						if (!authorized)
@@ -1306,7 +1318,7 @@ namespace torrents
 			SendResponse (http::status::ok, "{\"result\":\"success\",\"authRequired\":false}");
 			return;
 		}
-		auto client = GetClientAddress ();
+		auto client = GetClientAddress (req);
 		if (m_Server.GetAuthLockoutRemaining (client))
 		{
 			SendResponse (http::status::too_many_requests);

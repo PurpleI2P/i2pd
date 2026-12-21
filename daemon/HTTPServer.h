@@ -58,7 +58,7 @@ namespace http
 
 			bool RunRequest ();
 			bool CheckAuth     (const HTTPReq & req, const std::string& client);
-			std::string GetClientAddress () const;
+			std::string GetClientAddress (const HTTPReq & req) const;
 			uint64_t GetAuthLockoutRemaining (const std::string& client) const;
 			void HandleRequest (const HTTPReq & req, std::string_view body = {});
 			void HandlePage    (const HTTPReq & req, HTTPRes & res, std::stringstream& data);

@@ -13,6 +13,8 @@
 #include <charconv>
 #include <boost/beast/core/detail/base64.hpp>
 #include <boost/algorithm/string.hpp>
+#include <boost/asio/ip/network_v4.hpp>
+#include <boost/asio/ip/network_v6.hpp>
 #include "util.h"
 #include "Base.h"
 #include "HTTP.h"
@@ -672,5 +674,62 @@ namespace http
 		return "Basic " + encoded;
 	}
 
+	static boost::asio::ip::address NormalizeAddress (const boost::asio::ip::address& addr)
+	{
+		return (addr.is_v6 () && addr.to_v6 ().is_v4_mapped ()) ?
+			boost::asio::ip::address (boost::asio::ip::make_address_v4 (boost::asio::ip::v4_mapped, addr.to_v6 ())) : addr;
+	}
+
+	static bool IsTrustedProxy (const boost::asio::ip::address& addr, std::string_view trustedProxies)
+	{
+		std::vector<std::string> items;
+		boost::split (items, trustedProxies, boost::is_any_of (","));
+		for (auto& it: items)
+		{
+			boost::trim (it);
+			boost::system::error_code ec;
+			if (it.find ('/') == std::string::npos)
+			{
+				auto proxy = boost::asio::ip::make_address (it, ec);
+				if (!ec && NormalizeAddress (proxy) == addr) return true;
+			}
+			else if (addr.is_v4 ())
+			{
+				auto network = boost::asio::ip::make_network_v4 (it, ec);
+				if (!ec && boost::asio::ip::make_network_v4 (addr.to_v4 (), network.prefix_length ()).canonical () == network.canonical ())
+					return true;
+			}
+			else
+			{
+				auto network = boost::asio::ip::make_network_v6 (it, ec);
+				if (!ec && boost::asio::ip::make_network_v6 (addr.to_v6 (), network.prefix_length ()).canonical () == network.canonical ())
+					return true;
+			}
+		}
+		return false;
+	}
+
+	std::string GetClientAddress (const boost::asio::ip::address& peer, std::string_view forwardedFor, std::string_view trustedProxies)
+	{
+		auto addr = NormalizeAddress (peer);
+		// from the last proxy backwards, entries before the first untrusted address can be forged
+		while (!forwardedFor.empty () && IsTrustedProxy (addr, trustedProxies))
+		{
+			auto pos = forwardedFor.rfind (',');
+			std::string item (pos == std::string_view::npos ? forwardedFor : forwardedFor.substr (pos + 1));
+			forwardedFor = pos == std::string_view::npos ? std::string_view () : forwardedFor.substr (0, pos);
+			boost::trim (item);
+			// strip port
+			if (item.starts_with ('['))
+				item = item.substr (1, item.find (']') - 1);
+			else if (std::count (item.begin (), item.end (), ':') == 1)
+				item.resize (item.find (':'));
+			boost::system::error_code ec;
+			auto next = boost::asio::ip::make_address (item, ec);
+			if (ec) break;
+			addr = NormalizeAddress (next);
+		}
+		return addr.to_string ();
+	}
 } // http
 } // i2p

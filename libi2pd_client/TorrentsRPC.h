@@ -47,7 +47,7 @@ namespace torrents
 
 			void HandleWeb (const boost::beast::http::request<boost::beast::http::string_body>& req);
 			void HandleWebSession (const boost::beast::http::request<boost::beast::http::string_body>& req, std::string_view rpcPath);
-			std::string GetClientAddress () const;
+			std::string GetClientAddress (const boost::beast::http::request<boost::beast::http::string_body>& req) const;
 
 		private:
 

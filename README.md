@@ -125,6 +125,7 @@ rpcpass = sha256:<salt>:<64-hex-sha256>
   echo "rpcpass = sha256:${SALT}:$(printf '%s' "${SALT}${PASS}" | sha256sum | awk '{print $1}')"
   ```
 * External Transmission-compatible clients (`transmission-remote`, `transgui`, `tremc`, Sonarr/Radarr) connect to `http://127.0.0.1:9091/rpc` using standard HTTP Basic Auth with your username and plaintext password.
+* Behind a reverse proxy set `trustedproxies` in the `[http]` section of `i2pd.conf` to the proxy's address or network (e.g. `trustedproxies = 127.0.0.1`) and let the proxy send `X-Forwarded-For`. Otherwise all users share one login lockout, in the Web Console as well as in the torrents RPC: 10 wrong passwords from anyone lock everybody out for 5 minutes.
 * The Web UI signs in through `<rpc path>/session` and then uses an HttpOnly session cookie; sign-in sessions are kept in memory, so restarting i2pd signs browsers out.
 * A custom UI placed in `<datadir>/torrents/web` must work under the same strict CSP: no inline `<script>`, `style="..."` attributes or `on*=` handlers, and no `innerHTML` with strings.
 
