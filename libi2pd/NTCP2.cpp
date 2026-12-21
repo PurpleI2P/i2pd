@@ -1555,7 +1555,8 @@ namespace transport
 			LogPrint (eLogDebug, "NTCP2: Next frame sent ", bytes_transferred);
 			if (GetLastActivityTimestamp () > m_NextRouterInfoResendTime && m_NextRouterInfoResendTime)
 			{
-				m_NextRouterInfoResendTime += NTCP2_ROUTERINFO_RESEND_INTERVAL +
+				// from now, the previous time is 1 if SendRouterInfo was deferred
+				m_NextRouterInfoResendTime = i2p::util::GetSecondsSinceEpoch () + NTCP2_ROUTERINFO_RESEND_INTERVAL +
 					m_Server.GetRng ()() % NTCP2_ROUTERINFO_RESEND_INTERVAL_VARIANCE;
 				SendRouterInfo ();
 			}
