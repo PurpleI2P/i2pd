@@ -16,6 +16,7 @@
 #include <boost/property_tree/ptree.hpp>
 #include <boost/property_tree/ini_parser.hpp>
 #include "Log.h"
+#include "FS.h"
 #include "Timestamp.h"
 #include "I2PEndian.h"
 #include "Base.h"
@@ -272,7 +273,7 @@ namespace torrents
 		pt.put ("tr", torrent->GetAnnounce ());
 		try
 		{
-			boost::property_tree::write_ini (filename.string (), pt, 0, std::locale::classic());
+			i2p::fs::WriteINI (filename, pt, 0, std::locale::classic());
 		}
 		catch (std::exception& ex)
 		{
@@ -303,7 +304,7 @@ namespace torrents
 		boost::property_tree::ptree pt;
 		try
 		{
-			boost::property_tree::read_ini (magnetFilePath.string (), pt, std::locale::classic());
+			i2p::fs::ReadINI (magnetFilePath, pt, std::locale::classic());
 			name = pt.get ("dn", "");
 			announce = pt.get ("tr", "");
 		}

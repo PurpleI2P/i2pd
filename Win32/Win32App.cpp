@@ -203,8 +203,7 @@ namespace win32
 					}
 					case ID_DATADIR:
 					{
-						std::string datadir(i2p::fs::GetDataDir().string ());
-						ShellExecute(NULL, "explore", datadir.c_str(), NULL, NULL, SW_SHOWNORMAL);
+						ShellExecuteW(NULL, L"explore", i2p::fs::GetDataDir().c_str(), NULL, NULL, SW_SHOWNORMAL);
 						return 0;
 					}
 				}

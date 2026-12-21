@@ -139,8 +139,8 @@ namespace client
 		private:
 
 			void ReadTunnels ();
-			void ReadTunnels (const std::string& tunConf, int& numClientTunnels, int& numServerTunnels);
-			int ReadTunnelsBySection (const std::string& tunConf, boost::property_tree::ptree& pt);
+			void ReadTunnels (const std::filesystem::path& tunConf, int& numClientTunnels, int& numServerTunnels);
+			int ReadTunnelsBySection (const std::filesystem::path& tunConf, boost::property_tree::ptree& pt);
 			void AddSection (boost::property_tree::ptree& pt, const std::string& name, const std::string& chunk, int& numSections);
 			void ReadHttpProxy ();
 			void ReadSocksProxy ();
