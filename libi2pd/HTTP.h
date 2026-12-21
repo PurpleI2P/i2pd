@@ -17,6 +17,7 @@
 #include <string_view>
 #include <vector>
 #include <boost/algorithm/string/predicate.hpp>
+#include <boost/asio/ip/address.hpp>
 
 namespace i2p
 {
@@ -195,6 +196,15 @@ namespace http
 	bool MergeChunkedResponse (std::istream& in, std::ostream& out);
 
 	std::string CreateBasicAuthorizationString (const std::string& user, const std::string& pass);
+
+	/**
+	 * @brief Address of the client behind reverse proxies
+	 * @param peer Address the connection comes from
+	 * @param forwardedFor Value of X-Forwarded-For, all headers joined by comma in the order received
+	 * @param trustedProxies Addresses and networks separated by comma, X-Forwarded-For is ignored from anyone else
+	 * @return Last address in the chain that is not a trusted proxy
+	 */
+	std::string GetClientAddress (const boost::asio::ip::address& peer, std::string_view forwardedFor, std::string_view trustedProxies);
 
 } // http
 } // i2p

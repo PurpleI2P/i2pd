@@ -8,10 +8,10 @@ mkdir -p "$CONF_DIR/tunnels.conf.d" "$DATA_DIR/torrents"
 
 # Seed default configuration on first run without overwriting user edits
 if [ ! -f "$CONF_DIR/i2pd.conf" ]; then
-    cp /etc/i2pd/defaults/i2pd.conf "$CONF_DIR/i2pd.conf"
+    cp /usr/share/i2pd/defaults/i2pd.conf "$CONF_DIR/i2pd.conf"
 fi
 if [ ! -f "$CONF_DIR/tunnels.conf" ]; then
-    cp /etc/i2pd/defaults/tunnels.conf "$CONF_DIR/tunnels.conf"
+    cp /usr/share/i2pd/defaults/tunnels.conf "$CONF_DIR/tunnels.conf"
 fi
 if [ ! -e "$DATA_DIR/certificates" ]; then
     ln -s /usr/share/i2pd/certificates "$DATA_DIR/certificates"

@@ -132,6 +132,7 @@ namespace http {
 	const char HTTP_COMMAND_SAVE_SETTINGS[] = "save_settings";
 	const char HTTP_COMMAND_RESET_SETTINGS[] = "reset_settings";
 	const char HTTP_COMMAND_RESEED[] = "reseed";
+	const char REG_I2P_ORIGIN[] = "http://shx5vqsw7usdaunyzr2qmes2fq37oumybpudrd4jjj4e4vk4uusa.b32.i2p";
 	const char HTTP_COMMAND_CLEAR_LOGS[] = "clear_logs";
 	const char HTTP_COMMAND_ADDRESSBOOK_ADD_SUBSCRIPTION[] = "addressbook_add_subscription";
 	const char HTTP_COMMAND_ADDRESSBOOK_REMOVE_SUBSCRIPTION[] = "addressbook_remove_subscription";
@@ -2580,11 +2581,17 @@ namespace http {
 	constexpr uint64_t WEBCONSOLE_AUTH_LOCKOUT = 300; // seconds
 	constexpr size_t WEBCONSOLE_AUTH_MAX_TRACKED = 1024;
 
-	std::string HTTPConnection::GetClientAddress () const
+	std::string HTTPConnection::GetClientAddress (const HTTPReq & req) const
 	{
 		boost::system::error_code ec;
 		auto ep = m_Socket->remote_endpoint (ec);
-		return ec ? std::string ("unknown") : ep.address ().to_string ();
+		if (ec) return "unknown";
+		std::string forwardedFor, trustedProxies;
+		for (const auto& it: req.headers)
+			if (boost::iequals (it.first, "X-Forwarded-For"))
+				forwardedFor += (forwardedFor.empty () ? "" : ",") + it.second;
+		i2p::config::GetOption ("http.trustedproxies", trustedProxies);
+		return i2p::http::GetClientAddress (ep.address (), forwardedFor, trustedProxies);
 	}
 
 	uint64_t HTTPConnection::GetAuthLockoutRemaining (const std::string& client) const
@@ -2682,7 +2689,7 @@ namespace http {
 
 		if (needAuth)
 		{
-			auto client = GetClientAddress ();
+			auto client = GetClientAddress (req);
 			auto lockout = GetAuthLockoutRemaining (client);
 			if (lockout > 0)
 			{
@@ -3129,7 +3136,8 @@ namespace http {
 						dest->Sign ((uint8_t *)out.str ().c_str (), out.str ().length (), signature);
 						auto sig = i2p::data::ByteStreamToBase64 (signature, signatureLen);
 						out << "#!sig=" << sig;
-						s << "<b>" << tr("SUCCESS") << "</b>:<br>\r\n<form action=\"http://shx5vqsw7usdaunyzr2qmes2fq37oumybpudrd4jjj4e4vk4uusa.b32.i2p/add\" method=\"post\" rel=\"noreferrer\" target=\"_blank\">\r\n"
+						m_FormAction = REG_I2P_ORIGIN;
+						s << "<b>" << tr("SUCCESS") << "</b>:<br>\r\n<form action=\"" << REG_I2P_ORIGIN << "/add\" method=\"post\" rel=\"noreferrer\" target=\"_blank\">\r\n"
 						     "<textarea readonly name=\"record\" cols=\"80\" rows=\"10\">" << HtmlEscape (out.str ()) << "</textarea>\r\n<br>\r\n<br>\r\n"
 						     "<b>" << tr("Register at reg.i2p") << ":</b>\r\n<br>\r\n"
 						     "<b>" << tr("Description") << ":</b>\r\n<input type=\"text\" maxlength=\"64\" name=\"desc\" placeholder=\"" << tr("A bit information about service on domain") << "\">\r\n"
@@ -3166,7 +3174,12 @@ namespace http {
 		}
 		else if (cmd == HTTP_COMMAND_RESEED)
 		{
-			i2p::data::netdb.RequestReseed ();
+			if (!i2p::data::netdb.RequestReseed ())
+			{
+				s << "<div class=\"notice notice-err\"><strong>" << tr("ERROR") << ":</strong> A reseed is already in progress.</div>\r\n";
+				s << "<a class=\"btn\" href=\"" << webroot << "?page=commands\">" << tr("Back to commands list") << "</a>\r\n";
+				return;
+			}
 		}
 		else if (cmd == HTTP_COMMAND_CLEAR_LOGS)
 		{
@@ -3327,10 +3340,10 @@ namespace http {
 	void HTTPConnection::SendReply (HTTPRes&& reply, std::string_view content, std::string_view contentType)
 	{
 		// strict CSP: scripts and styles only from console.js/console.css, no inline code,
-		// no HTML string sinks (Trusted Types), no framing, no foreign form targets
-		reply.add_header("Content-Security-Policy",
+		// no HTML string sinks (Trusted Types), no framing, no foreign form targets except reg.i2p registration
+		reply.add_header("Content-Security-Policy", std::string (
 			"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
-			"form-action 'self'; frame-ancestors 'none'; base-uri 'none'; "
+			"form-action 'self'") + (m_FormAction.empty () ? "" : " " + m_FormAction) + "; frame-ancestors 'none'; base-uri 'none'; "
 			"require-trusted-types-for 'script'; trusted-types 'none'");
 		reply.add_header("X-Frame-Options", "DENY");
 		reply.add_header("X-Content-Type-Options", "nosniff");

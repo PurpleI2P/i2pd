@@ -538,7 +538,8 @@ namespace client
 	{
 		LogPrint (eLogInfo, "I2PControl: Reseed requested");
 		InsertParam (results, "Reseed", "");
-		i2p::data::netdb.Reseed ();
+		if (!i2p::data::netdb.RequestReseed ())
+			LogPrint (eLogWarning, "I2PControl: Reseed is already in progress");
 	}
 
 	// certificate

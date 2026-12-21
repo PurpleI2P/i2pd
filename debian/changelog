@@ -1,3 +1,25 @@
+i2pd (3.0.0+git20261220-1+deb13u10) trixie; urgency=medium
+
+  * NTCP2: fix an endless loop of RouterInfo frames (since deb13u1). When a
+    RouterInfo was due while another frame was being sent, the session kept
+    sending RouterInfos back to back instead of queued messages, until it
+    was closed for exceeding the queue limit
+  * Reseed from the web console or I2PControl runs in its own thread. It
+    blocked NetDb for up to three minutes if reseed servers were
+    unreachable, and stopping i2pd took as long. It is cancelled on stop now
+    and a second one is refused while one is running
+  * Web console, torrents RPC: new option http.trustedproxies. Behind a
+    reverse proxy failed logins are counted by the client address in
+    X-Forwarded-For; without it all users share one lockout, as before
+  * Torrents RPC: web UI sessions keep working during a login lockout
+  * Torrents RPC: transmission-remote works again, its content type was
+    refused with HTTP 415
+  * Web console: "Register at reg.i2p" was blocked by our own CSP
+  * Docker: start with an empty directory mounted at /etc/i2pd, default
+    configs moved to /usr/share/i2pd/defaults
+
+ -- benerages <97194040+benerages@users.noreply.github.com>  Mon, 21 Dec 2026 22:55:18 +0100
+
 i2pd (3.0.0+git20261220-1+deb13u9) trixie; urgency=medium
 
   * Garlic (ECIES ratchet), like Java I2P (J-005): at most two next key
