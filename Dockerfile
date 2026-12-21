@@ -45,7 +45,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 1000 i2pd \
     && useradd --uid 1000 --gid 1000 --home-dir /var/lib/i2pd --shell /usr/sbin/nologin --create-home i2pd \
-    && mkdir -p /etc/i2pd /etc/i2pd/tunnels.conf.d /etc/i2pd/defaults /var/lib/i2pd/torrents /usr/share/i2pd \
+    && mkdir -p /etc/i2pd /etc/i2pd/tunnels.conf.d /var/lib/i2pd/torrents /usr/share/i2pd \
     && chown -R i2pd:i2pd /etc/i2pd /var/lib/i2pd
 
 COPY --from=builder /src/i2pd /usr/bin/i2pd
@@ -54,8 +54,8 @@ COPY --from=builder /src/contrib/torrents/web /usr/share/i2pd/torrents/web
 # BSD-3-Clause: binary redistributions must carry the copyright notice and license text
 COPY --from=builder /src/LICENSE /usr/share/doc/i2pd/LICENSE
 COPY --from=builder /src/debian/copyright /usr/share/doc/i2pd/copyright
-COPY docker/i2pd.conf /etc/i2pd/defaults/i2pd.conf
-COPY docker/tunnels.conf /etc/i2pd/defaults/tunnels.conf
+# outside of the /etc/i2pd volume, a bind mount would hide them
+COPY docker/i2pd.conf docker/tunnels.conf /usr/share/i2pd/defaults/
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
 RUN chmod 0755 /usr/bin/i2pd /usr/local/bin/entrypoint.sh \
