@@ -17,6 +17,9 @@ include_directories(
   ${OPENSSL_INCLUDE_DIR}
 )
 
+set(CMAKE_CXX_STANDARD ${I2PD_CXX_STANDARD})
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
 set(test-http-merge_chunked_SRCS
   test-http-merge_chunked.cpp
 )
