@@ -6,7 +6,7 @@ endif
 CXXFLAGS := -Wall -std=c++23
 INCFLAGS = -I$(DAEMON_SRC_DIR) -I/system/develop/headers
 DEFINES = -D_DEFAULT_SOURCE -D_GNU_SOURCE
-LDLIBS = -lbe -lbsd -lnetwork -lz -lssl -lcrypto -lboost_program_options -lboost_json -lboost_url -lpthread
+LDLIBS = -lbe -lbsd -lnetwork -lz -lssl -lcrypto -lboost_program_options -lboost_json -lboost_url -lboost_charconv -lpthread -lquadmath
 
 ifeq ($(USE_UPNP),yes)
 	DEFINES += -DUSE_UPNP

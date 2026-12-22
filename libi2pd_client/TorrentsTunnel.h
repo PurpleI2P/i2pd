@@ -149,7 +149,6 @@ namespace torrents
 			std::pair<int, bool> InsertTorrent (std::shared_ptr<Torrent> torrent); // returns id > 0 if success and 0 if failed, true if innserted
 			void RemoveTorrent (std::shared_ptr<Torrent> torrent, bool deleteFiles);
 			int FindTorrentID (std::shared_ptr<Torrent> torrent) const; // 0 if not found
-			bool CreateAndReserveFile (const std::filesystem::path& filePath, size_t reserve);
 			void CompleteTorrent (std::shared_ptr<Torrent> torrent);
 			void VerifyAndCompleteTorrent (std::shared_ptr<Torrent> torrent);
 			void StopTorrent (std::shared_ptr<Torrent> torrent);
