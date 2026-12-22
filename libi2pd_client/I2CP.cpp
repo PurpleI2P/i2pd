@@ -935,6 +935,7 @@ namespace client
 					uint16_t keyType = bufbe16toh (buf + offset); offset += 2; // encryption type
 					uint16_t keyLen = bufbe16toh (buf + offset); offset += 2; // private key length
 					if (offset + keyLen > len) return;
+					if (keyLen != i2p::crypto::GetCryptoPrivateKeyLen (keyType)) return; // key length mismatch or unknown key type
 					if (keyType >= i2p::data::CRYPTO_KEY_TYPE_ECIES_X25519_AEAD)
 						m_Destination->SetECIESx25519EncryptionPrivateKey (keyType, buf + offset);
 					else
