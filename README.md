@@ -71,30 +71,48 @@ Both packages include UPnP support, OpenSSL 3.5 post-quantum (`ML-KEM`) support,
 
 [![Docker pulls](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/benerages/i2pd/badges/docker-pulls.json&cacheSeconds=3600)](https://github.com/benerages/i2pd/pkgs/container/i2pd)
 
-A prebuilt multi-arch image (`linux/amd64` & `linux/arm64`) is published to the GitHub Container Registry on every push to `openssl` and every release tag:
+Nothing has to be compiled, the prebuilt image runs on PCs, servers and NAS (`amd64`) as well as on Raspberry Pi and other 64-bit ARM devices (`arm64`).
 
-```bash
-docker pull ghcr.io/benerages/i2pd:latest
-```
+1. Install [Docker](https://docs.docker.com/get-started/get-docker/) (Docker Desktop on Windows and macOS).
+2. Create a folder named `i2pd` and save [`docker-compose.yml`](https://raw.githubusercontent.com/benerages/i2pd/openssl/docker-compose.yml) in it.
+3. Open a terminal in this folder and run:
 
-Tags: `latest`, release tags (e.g. `v3.0.0-deb13u3`) and `sha-<commit>`.
+   ```bash
+   docker compose up -d
+   ```
 
-The hardened, non-root multi-stage Debian 13 `Dockerfile` (~46 MB runtime image) and `docker-compose.yml` are included in the repository root. To use the prebuilt image with Compose, set `image: ghcr.io/benerages/i2pd:latest` and run `docker compose pull && docker compose up -d --no-build`; to build locally instead:
+That's all. i2pd now also starts together with Docker. It needs a few minutes to connect to the network.
 
-```bash
-git clone https://github.com/benerages/i2pd.git
-cd i2pd
-docker compose up -d --build
-```
+| | |
+|---|---|
+| **Web Console** | `http://localhost:7070/` |
+| **Torrents** | `http://localhost:7657/torrents/web/`, files are saved in the folder `downloads` next to `docker-compose.yml` |
+| **`.i2p` sites** | set `localhost` port `4444` as HTTP proxy in your browser (SOCKS: port `4447`) |
 
-* **Web Console:** `http://127.0.0.1:7070/`
-* **Torrents Web UI:** `http://127.0.0.1:7657/torrents/web/`
-* **HTTP / SOCKS Proxies:** `127.0.0.1:4444` / `127.0.0.1:4447`
-* **I2P Transport Port:** `26584/tcp` & `26584/udp` (forward on your router for `OK` reachability)
-* Runs as non-root `i2pd` (`1000:1000`) with `cap_drop: [ALL]`, `no-new-privileges:true`, built-in `HEALTHCHECK`, and persistent volumes for `/var/lib/i2pd` and `/etc/i2pd` (seeded from `docker/i2pd.conf` and `docker/tunnels.conf` on first boot).
-* Multi-arch build:
+**Update:** `docker compose pull && docker compose up -d` &nbsp; **Stop:** `docker compose down` (settings and downloads are kept) &nbsp; **Log:** `docker compose logs i2pd`
+
+### Settings (optional)
+
+Save [`.env.example`](https://raw.githubusercontent.com/benerages/i2pd/openssl/.env.example) as `.env` next to `docker-compose.yml`, edit it and run `docker compose up -d` again.
+
+| Setting | Meaning |
+|---|---|
+| `I2PD_DOWNLOADS` | another folder for torrent downloads |
+| `I2PD_BIND` + `I2PD_PASSWORD` | use i2pd from other devices at home: `I2PD_BIND=0.0.0.0` and a password, then sign in as user `i2pd`. The proxies stay without password, don't do this on a server with a public address |
+| `I2PD_PORT` | port for the I2P network (default `26584`). Forward it (TCP and UDP) in your internet router for `OK` reachability |
+
+### Details
+
+* Image tags at `ghcr.io/benerages/i2pd`: `latest` (every push to `openssl` and every release), release tags (e.g. `v3.0.0-deb13u10`) and `sha-<commit>`.
+* Runs as non-root `i2pd` (`1000:1000`) with `cap_drop: [ALL]`, `no-new-privileges:true` and a built-in `HEALTHCHECK`. The helper container `prepare-downloads` only makes a new download folder writable and exits.
+* `/var/lib/i2pd` (keys, state) and `/etc/i2pd` are persistent volumes. `i2pd.conf` and `tunnels.conf` are created there on first start and never overwritten. With `I2PD_PASSWORD` the container uses private copies with the password added, so restart it after editing `tunnels.conf`.
+* **Upgrading from an older `docker-compose.yml`:** keep it in the same folder, then your volumes are found again. Existing installations continue to save torrents where `torrentsdir` in `tunnels.conf` points to (`/var/lib/i2pd/torrents`). If you had mounted a folder of your own there, keep that line in the new file.
+* Build the image yourself:
+
   ```bash
-  docker buildx build --platform linux/amd64,linux/arm64 -t i2pd-hardened:latest .
+  git clone https://github.com/benerages/i2pd.git
+  cd i2pd
+  docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
   ```
 
 ---

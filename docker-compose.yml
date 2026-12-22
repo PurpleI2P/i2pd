@@ -1,31 +1,67 @@
+# i2pd with the prebuilt image, nothing has to be compiled. Start with:
+#
+#   docker compose up -d
+#
+# Web Console:  http://localhost:7070/
+# Torrents:     http://localhost:7657/torrents/web/
+#
+# Works without further settings. To change the download folder or to reach i2pd from other
+# devices at home, copy .env.example to .env and edit that file, not this one.
+# To build the image yourself see docker-compose.build.yml.
+
 services:
   i2pd:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: i2pd-hardened:latest
+    image: ghcr.io/benerages/i2pd:latest
     container_name: i2pd
     restart: unless-stopped
+    # i2pd needs some seconds to stop cleanly
+    stop_grace_period: 30s
+    depends_on:
+      prepare-downloads:
+        condition: service_completed_successfully
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    environment:
+      I2PD_BIND: ${I2PD_BIND:-127.0.0.1}
+      I2PD_PASSWORD: ${I2PD_PASSWORD:-}
+      I2PD_PORT: ${I2PD_PORT:-}
     ports:
-      # Bind web console, torrents UI, and proxies to localhost by default (put behind a reverse proxy for LAN/WAN)
-      - "127.0.0.1:7070:7070/tcp"   # Web Console
-      - "127.0.0.1:7657:7657/tcp"   # Torrents Web UI (/torrents/web/) & RPC (/torrents/rpc)
-      - "127.0.0.1:4444:4444/tcp"   # HTTP Proxy
-      - "127.0.0.1:4447:4447/tcp"   # SOCKS Proxy
-      # Public I2P transport port (forward this port on your router for "OK" reachability)
-      - "26584:26584/tcp"
-      - "26584:26584/udp"
+      # Only reachable from this computer, unless I2PD_BIND is set in .env
+      - "${I2PD_BIND:-127.0.0.1}:7070:7070/tcp"   # Web Console
+      - "${I2PD_BIND:-127.0.0.1}:7657:7657/tcp"   # Torrents Web UI and RPC
+      - "${I2PD_BIND:-127.0.0.1}:4444:4444/tcp"   # HTTP proxy
+      - "${I2PD_BIND:-127.0.0.1}:4447:4447/tcp"   # SOCKS proxy
+      # I2P network, forward this port in your router for "OK" reachability (optional, but faster)
+      - "${I2PD_PORT:-26584}:${I2PD_PORT:-26584}/tcp"
+      - "${I2PD_PORT:-26584}:${I2PD_PORT:-26584}/udp"
     volumes:
       - i2pd-data:/var/lib/i2pd
       - i2pd-config:/etc/i2pd
-      # Optional: mount a host directory for torrent downloads instead of the named volume
-      # - ./downloads:/var/lib/i2pd/torrents
-    # Optional extra i2pd flags (e.g. --floodfill or --bandwidth=X)
-    # command: ["--bandwidth=P"]
+      - ${I2PD_DOWNLOADS:-./downloads}:/downloads
+    # Optional extra i2pd flags
+    # command: ["--floodfill"]
+
+  # Runs once and exits: Docker creates a missing download folder as root, i2pd runs as user 1000.
+  # A folder that belongs to somebody else or contains files is left alone.
+  prepare-downloads:
+    image: ghcr.io/benerages/i2pd:latest
+    user: "0:0"
+    network_mode: none
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+    healthcheck:
+      disable: true
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'if [ "$$(stat -c %u /downloads)" = 0 ] && [ -z "$$(ls -A /downloads)" ]; then chown 1000:1000 /downloads || true; fi'
+    volumes:
+      - ${I2PD_DOWNLOADS:-./downloads}:/downloads
 
 volumes:
   i2pd-data:

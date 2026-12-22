@@ -1,0 +1,15 @@
+# Builds the image from this source tree instead of downloading it:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+
+services:
+  i2pd:
+    image: i2pd-hardened:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+  prepare-downloads:
+    image: i2pd-hardened:local
+    build:
+      context: .
+      dockerfile: Dockerfile

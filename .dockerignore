@@ -14,3 +14,6 @@ debian/*.substvars
 i2pd
 libi2pd.a
 libi2pdclient.a
+.env
+/downloads
+docker-compose*.yml

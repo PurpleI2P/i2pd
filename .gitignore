@@ -17,6 +17,10 @@ netDb
 /dist/
 *.exe
 
+# docker-compose.yml
+/.env
+/downloads/
+
 
 # Autotools
 autom4te.cache

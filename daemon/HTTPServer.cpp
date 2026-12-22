@@ -2718,7 +2718,9 @@ namespace http {
 			/* strip out port so it's just host */
 			if (idx != std::string::npos && idx > 0)
 				host = host.substr(0, idx);
-			if (!(host == expected_host || host == http_hostname))
+			// a web site can't rebind these names, and in Docker the listen address is 0.0.0.0
+			bool isLoopback = host == "localhost" || host == "127.0.0.1";
+			if (!(isLoopback || host == expected_host || host == http_hostname))
 			{
 				/* deny request as it's from a non whitelisted hostname */
 				res.code = 403;
