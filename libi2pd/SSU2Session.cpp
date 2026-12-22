@@ -2200,7 +2200,7 @@ namespace transport
 					{
 						if (i2p::context.GetError () == eRouterErrorSymmetricNAT)
 						{
-							if (m_State == eSSU2SessionStatePeerTest)
+							if (m_State == eSSU2SessionStatePeerTest && !m_Server.IsForcedFirewalled (true))
 								i2p::context.SetStatus (eRouterStatusOK);
 							i2p::context.SetError (eRouterErrorNone);
 						}
@@ -2211,7 +2211,7 @@ namespace transport
 					{
 						if (i2p::context.GetErrorV6 () == eRouterErrorSymmetricNAT)
 						{
-							if (m_State == eSSU2SessionStatePeerTest)
+							if (m_State == eSSU2SessionStatePeerTest && !m_Server.IsForcedFirewalled (false))
 								i2p::context.SetStatusV6 (eRouterStatusOK);
 							i2p::context.SetErrorV6 (eRouterErrorNone);
 						}
@@ -2841,7 +2841,7 @@ namespace transport
 										// msg 5 already received and we know remote endpoint
 										if (session->GetMsgNumReceived () == 5)
 										{
-											if (!session->IsConnectedRecently ())
+											if (!session->IsConnectedRecently () && !m_Server.IsForcedFirewalled (m_Address->IsV4 ()))
 												SetRouterStatus (eRouterStatusOK);
 										 	// send msg 6 immediately
 											session->SendPeerTest (6, buf + offset, len - offset, addr);
@@ -2861,7 +2861,7 @@ namespace transport
 												session->SendPeerTest (6, buf + offset, len - offset, addr, true);
 											}
 											SetTestingState (false);
-											if (i2p::context.GetError () == eRouterErrorFullConeNAT)
+											if (i2p::context.GetError () == eRouterErrorFullConeNAT && !m_Server.IsForcedFirewalled (m_Address->IsV4 ()))
 												SetRouterStatus (eRouterStatusOK);
 											else if (GetRouterStatus () != eRouterStatusFirewalled && addr->IsPeerTesting ())
 											{
