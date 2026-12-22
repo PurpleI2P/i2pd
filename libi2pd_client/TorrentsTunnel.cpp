@@ -186,10 +186,15 @@ namespace torrents
 				it->SetFullPath (torrent->GetFullPath ());
 			else
 				it->UpdateFullPath (torrent->GetFullPath ());
-			if (!it->IsPadding () && !std::filesystem::exists (it->GetFullFilePath ()))
+			if (!it->IsPadding () && it->GetFileLength () && !std::filesystem::exists (it->GetFullFilePath ()))
 				completed = false;
 		}
-		if (completed) torrent->SetComplete ();
+		if (completed)
+		{
+			for (auto it: torrent->GetFiles ())
+				it->CreateIfEmpty ();
+			torrent->SetComplete ();
+		}
 
 		auto resumeFilePath = torrent->GetFullPath (); resumeFilePath += ".resume";
 		if (std::filesystem::exists (resumeFilePath))
@@ -277,7 +282,12 @@ namespace torrents
 			bool completed = true;
 			for (auto it: torrent->GetFiles ())
 			{
-				if (!it->IsPadding ())
+				if (!it->GetFileLength ())
+				{
+					it->CreateIfEmpty ();
+					it->Complete ();
+				}
+				else if (!it->IsPadding ())
 				{
 					auto partFilePath = it->GetFullFilePath (); partFilePath += ".part";
 					if (std::filesystem::exists (partFilePath))

@@ -154,6 +154,7 @@ namespace torrents
 			bool IsPart () const { return m_IsPart; }
 			bool IsPadding () const { return m_IsPadding; }
 			void UpdateFullPath (const std::filesystem::path& rootDir);
+			bool CreateIfEmpty (); // files without content have no pieces, so nothing else creates them
 
 		private:
 

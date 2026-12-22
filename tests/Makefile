@@ -4,11 +4,13 @@ CXXFLAGS += -Wall -Wno-unused-parameter -Wextra -pedantic -O0 -g -std=c++20 -D_G
 INCFLAGS += -I../libi2pd
 
 LIBI2PD = ../libi2pd.a
+LIBI2PDCLIENT = ../libi2pdclient.a ../libi2pdlang.a
 
 TESTS = \
 	test-http-merge_chunked test-http-req test-http-res test-http-url test-http-url_decode test-http-client-address \
 	test-gost test-gost-sig test-base-64 test-aeadchacha20poly1305 test-blinding \
-	test-elligator test-eddsa test-aes test-ntcp2-routerinfo test-reseed-cancel
+	test-elligator test-eddsa test-aes test-ntcp2-routerinfo test-reseed-cancel \
+	test-torrent-files
 
 ifneq (, $(findstring mingw, $(SYS))$(findstring windows-gnu, $(SYS))$(findstring cygwin, $(SYS)))
 	CXXFLAGS += -DWIN32_LEAN_AND_MEAN
@@ -31,6 +33,9 @@ all: $(TESTS) run
 
 $(LIBI2PD):
 	@echo "Building libi2pd.a ..." && cd .. && $(MAKE) libi2pd.a
+
+$(LIBI2PDCLIENT):
+	@echo "Building $(@F) ..." && cd .. && $(MAKE) $(@F)
 
 test-http-%: test-http-%.cpp $(LIBI2PD)
 	$(CXX) $(CXXFLAGS) $(NEEDED_CXXFLAGS) $(INCFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
@@ -64,6 +69,9 @@ test-ntcp2-routerinfo: test-ntcp2-routerinfo.cpp $(LIBI2PD)
 
 test-reseed-cancel: test-reseed-cancel.cpp $(LIBI2PD)
 	$(CXX) $(CXXFLAGS) $(NEEDED_CXXFLAGS) $(INCFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+test-torrent-files: test-torrent-files.cpp $(LIBI2PDCLIENT) $(LIBI2PD)
+	$(CXX) $(CXXFLAGS) $(NEEDED_CXXFLAGS) $(INCFLAGS) -I../libi2pd_client $(LDFLAGS) -o $@ $^ -lboost_json$(BOOST_SUFFIX) -lboost_url$(BOOST_SUFFIX) $(LDLIBS)
 
 run: $(TESTS)
 	@for TEST in $(TESTS); do echo Running $$TEST; ./$$TEST || exit 1 ; done
