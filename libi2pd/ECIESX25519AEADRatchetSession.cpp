@@ -439,7 +439,7 @@ namespace garlic
 				{
 					LogPrint (eLogDebug, "Garlic: Ack request");
 					if (receiveTagset)
-						m_AckRequests.push_back ({receiveTagset->GetTagSetID (), index});
+						m_AckRequests.emplace_back (receiveTagset->GetTagSetID (), index, i2p::util::GetMillisecondsSinceEpoch ());
 					break;
 				}
 				case eECIESx25519BlkTermination:
@@ -1251,10 +1251,10 @@ namespace garlic
 			{
 				payload[offset] = eECIESx25519BlkAck; offset++;
 				htobe16buf (payload + offset, m_AckRequests.size () * 4); offset += 2;
-				for (auto& it: m_AckRequests)
+				for (const auto& [tagsetID, index, timestamp]: m_AckRequests)
 				{
-					htobe16buf (payload + offset, it.first); offset += 2;
-					htobe16buf (payload + offset, it.second); offset += 2;
+					htobe16buf (payload + offset, tagsetID); offset += 2;
+					htobe16buf (payload + offset, index); offset += 2;
 				}
 				m_AckRequests.clear ();
 			}
@@ -1394,6 +1394,13 @@ namespace garlic
 	bool ECIESX25519AEADRatchetSession::CheckExpired (uint64_t ts)
 	{
 		CleanupUnconfirmedLeaseSet (ts);
+		// delete expired Ack requests
+		if (!m_AckRequests.empty ())
+			std::erase_if (m_AckRequests, [ts, ackRequestInterval = m_AckRequestInterval](const auto& request)
+				{
+					return ts*1000LL > std::get<2>(request) + ackRequestInterval;
+				});
+
 		if (!m_Destination && ts > m_LastActivityTimestamp + ECIESX25519_SESSION_CREATE_TIMEOUT) return true; // m_LastActivityTimestamp is NS receive time
 		if (m_State != eSessionStateEstablished && m_SessionCreatedTimestamp && ts > m_SessionCreatedTimestamp + ECIESX25519_SESSION_ESTABLISH_TIMEOUT) return true;
 		return ts > m_LastActivityTimestamp + ECIESX25519_RECEIVE_EXPIRATION_TIMEOUT && // seconds

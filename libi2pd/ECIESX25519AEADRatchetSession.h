@@ -16,6 +16,7 @@
 #include <vector>
 #include <array>
 #include <list>
+#include <tuple>
 #include <unordered_map>
 #include "Identity.h"
 #include "Crypto.h"
@@ -247,7 +248,7 @@ namespace garlic
 				m_LastSentTimestamp = 0; // in milliseconds
 			std::shared_ptr<RatchetTagSet> m_SendTagset, m_NSRSendTagset;
 			std::unique_ptr<i2p::data::IdentHash> m_Destination;// must be set for NS if outgoing and NSR if incoming
-			std::list<std::pair<uint16_t, int> > m_AckRequests; // incoming (tagsetid, index)
+			std::list<std::tuple<uint16_t, int, uint64_t> > m_AckRequests; // incoming (tagsetid, index, timestamp in milliseconds since epoch)
 			bool m_SendReverseKey = false, m_SendForwardKey = false, m_IsTerminated = false;
 			std::unique_ptr<DHRatchet> m_NextReceiveRatchet, m_NextSendRatchet;
 
