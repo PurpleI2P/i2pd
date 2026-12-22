@@ -695,7 +695,11 @@ namespace client
 
 	void I2CPSession::CreateSessionMessageHandler (const uint8_t * buf, size_t len)
 	{
-		RAND_bytes ((uint8_t *)&m_SessionID, 2);
+		do
+		{
+			RAND_bytes ((uint8_t *)&m_SessionID, 2);
+		}
+		while (m_SessionID == 0xFFFF); // 0xFFFF is reserved for no session
 		auto identity = std::make_shared<i2p::data::IdentityEx>();
 		size_t offset = identity->FromBuffer (buf, len);
 		if (!offset)
