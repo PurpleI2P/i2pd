@@ -296,6 +296,8 @@ namespace torrents
 			{
 				filePath += ".part";
 				mode |= std::ios::out;
+				// try to create and reserve .part file if doesn't exist yet
+				if (!std::filesystem::exists (filePath) && !CreateAndReserve ()) return;
 			}
 			m_File.open (filePath, mode);
 			if (!m_File.is_open ())
@@ -318,6 +320,64 @@ namespace torrents
 	void TorrentFile::Close ()
 	{
 		m_File.close ();
+	}
+
+	bool TorrentFile::CreateAndReserve ()
+	{
+		if (!m_IsPart) return false; //create and reserve part files only
+		auto filePath = m_FullFilePath;
+		filePath += ".part";
+		if (std::filesystem::exists (filePath)) return false;
+		// create subdirs
+		auto subdirs = filePath.parent_path ();
+		if (!subdirs.empty ())
+		{
+			// try to create all subdirs
+			try
+			{
+				std::filesystem::create_directories (subdirs);
+			}
+			catch (std::exception& ex)
+			{
+				LogPrint (eLogError, "Torrents: Can't create subdirs ", subdirs, " : ", ex.what());
+				return false;
+			}
+		}
+		// create
+		std::ofstream f(filePath, std::ios::binary);
+		if (!f) return false;
+		f.close ();
+		// reserve
+		if (m_FileLength > 0)
+		{
+			try
+			{
+				std::filesystem::resize_file (filePath, m_FileLength);
+			}
+			catch (std::exception& ex)
+			{
+				LogPrint (eLogError, "Torrents: Can't resize file ", filePath, " to ", m_FileLength, " : ", ex.what());
+				return false;
+			}
+		}
+		return true;
+	}
+
+	bool TorrentFile::CreateIfEmpty ()
+	{
+		if (m_FileLength || m_IsPadding) return true;
+		std::error_code ec;
+		if (std::filesystem::exists (m_FullFilePath, ec)) return true;
+		auto subdirs = m_FullFilePath.parent_path ();
+		if (!subdirs.empty ())
+			std::filesystem::create_directories (subdirs, ec);
+		std::ofstream f(m_FullFilePath, std::ios::binary | std::ios::app);
+		if (!f)
+		{
+			LogPrint (eLogError, "Torrents: Can't create empty file ", m_FullFilePath);
+			return false;
+		}
+		return true;
 	}
 
 	void TorrentFile::UpdateFullPath (const std::filesystem::path& rootDir)
@@ -830,8 +890,8 @@ namespace torrents
 		m_Files.clear ();
 		return ParseList (buf, [this](std::string_view file)->size_t
 			{
-				std::filesystem::path filePath; size_t fileLength = 0; bool isPadding = false;
-				auto len = ParseDictionary (file, [&filePath, &fileLength, &isPadding](std::string_view key, std::string_view value)->size_t
+				std::filesystem::path filePath; size_t fileLength = 0; bool isPadding = false, hasLength = false;
+				auto len = ParseDictionary (file, [&filePath, &fileLength, &isPadding, &hasLength](std::string_view key, std::string_view value)->size_t
 					{
 						if (key == "path")
 						{
@@ -855,12 +915,11 @@ namespace torrents
 							auto [length, l] = ExtractInteger (value);
 							if (l)
 							{
-								if (length < 0 || (size_t)length > MAX_TORRENT_LENGTH)
-								{
+								hasLength = length >= 0 && (size_t)length <= MAX_TORRENT_LENGTH; // might be 0
+								if (hasLength)
+									fileLength = length;
+								else
 									LogPrint (eLogError, "Torrents: Invalid file length ", length);
-									length = 0;
-								}
-								fileLength = length;
 							}
 							return l;
 						}
@@ -873,7 +932,7 @@ namespace torrents
 						}
 						return 0;
 					});
-				if (len && fileLength && !filePath.empty ())
+				if (len && hasLength && !filePath.empty ())
 				{
 					if (m_Files.size () < MAX_NUM_TORRENT_FILES)
 					{
@@ -1303,7 +1362,8 @@ namespace torrents
 				else
 				{
 					size_t l = file->GetFileLength () - offset;
-					ret.emplace_back (file, offset, fragmentOffset, l);
+					if (l > 0) // file is not empty
+						ret.emplace_back (file, offset, fragmentOffset, l);
 					size -= l; fragmentOffset += l;
 					offset = 0; it++;
 					if (it == m_Files.end ()) break;

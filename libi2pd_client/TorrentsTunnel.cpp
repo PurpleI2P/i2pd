@@ -186,18 +186,15 @@ namespace torrents
 				it->SetFullPath (torrent->GetFullPath ());
 			else
 				it->UpdateFullPath (torrent->GetFullPath ());
-			if (!it->IsPadding () && !std::filesystem::exists (it->GetFullFilePath ()))
-			{
-				auto partFilePath = it->GetFullFilePath (); partFilePath += ".part";
-				if (!std::filesystem::exists (partFilePath))
-				{
-					if (!CreateAndReserveFile (partFilePath, it->GetFileLength ()))
-						torrent->SetError (eTorrentErrorFilesystemError);
-				}
+			if (!it->IsPadding () && it->GetFileLength () && !std::filesystem::exists (it->GetFullFilePath ()))
 				completed = false;
-			}
 		}
-		if (completed) torrent->SetComplete ();
+		if (completed)
+		{
+			for (auto it: torrent->GetFiles ())
+				it->CreateIfEmpty ();
+			torrent->SetComplete ();
+		}
 
 		auto resumeFilePath = torrent->GetFullPath (); resumeFilePath += ".resume";
 		if (std::filesystem::exists (resumeFilePath))
@@ -224,43 +221,6 @@ namespace torrents
 		}
 		if (!torrent->IsComplete () && torrent->HasPaddings ())
 			torrent->SetPaddingBlocks ();
-	}
-
-	bool TorrentsTunnel::CreateAndReserveFile (const std::filesystem::path& filePath, size_t reserve)
-	{
-		if (std::filesystem::exists (filePath)) return false;
-		auto subdirs = filePath.parent_path ();
-		if (!subdirs.empty ())
-		{
-			// try to create all subdirs
-			try
-			{
-				std::filesystem::create_directories (subdirs);
-			}
-			catch (std::exception& ex)
-			{
-				LogPrint (eLogError, "TorrentsTunnel: Can't create subdirs ", subdirs, " : ", ex.what());
-				return false;
-			}
-		}
-		// create file
-		std::ofstream f(filePath, std::ios::binary);
-		if (!f) return false;
-		f.close ();
-		if (reserve > 0)
-		{
-			// resize
-			try
-			{
-				std::filesystem::resize_file (filePath, reserve);
-			}
-			catch (std::exception& ex)
-			{
-				LogPrint (eLogError, "TorrentsTunnel: Can't resize file ", filePath, " to ", reserve, " : ", ex.what());
-				return false;
-			}
-		}
-		return true;
 	}
 
 	void TorrentsTunnel::SaveMagnetFile (std::shared_ptr<Torrent> torrent)
@@ -322,7 +282,12 @@ namespace torrents
 			bool completed = true;
 			for (auto it: torrent->GetFiles ())
 			{
-				if (!it->IsPadding ())
+				if (!it->GetFileLength ())
+				{
+					it->CreateIfEmpty ();
+					it->Complete ();
+				}
+				else if (!it->IsPadding ())
 				{
 					auto partFilePath = it->GetFullFilePath (); partFilePath += ".part";
 					if (std::filesystem::exists (partFilePath))

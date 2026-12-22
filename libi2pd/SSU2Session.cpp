@@ -1827,7 +1827,9 @@ namespace transport
 		// I2NP and fragment blocks are not valid in handshake messages, reject them in those states
 		bool handshakeState = m_State != eSSU2SessionStateEstablished &&
 			(m_State == eSSU2SessionStateTokenRequestReceived ||
-			m_State == eSSU2SessionStateSessionRequestReceived || m_State == eSSU2SessionStateSessionCreatedReceived);
+			m_State == eSSU2SessionStateSessionRequestReceived || m_State == eSSU2SessionStateSessionCreatedReceived ||
+			m_State == eSSU2SessionStateTokenReceived || m_State == eSSU2SessionStateIntroduced ||
+			m_State == eSSU2SessionStatePeerTest);
 		// the block header is three bytes: without all of them the size field below
 		// would be read past the end of the payload
 		while (offset + 3 <= len)

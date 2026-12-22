@@ -1,3 +1,25 @@
+i2pd (3.0.0+git20261222-1+deb13u11) trixie; urgency=medium
+
+  * Merge upstream 884e9dec
+    - SSU2: I2NP and fragment blocks are rejected in more handshake states
+    - Garlic (ECIES ratchet): expired ack requests are deleted, the list grew
+      without limit in sessions that receive but rarely send
+    - Torrents: .part files are created with the first received data instead
+      of when the torrent is added
+    - I2CP: a new session never gets the reserved ID 0xFFFF, such a client
+      was refused
+  * Torrents: torrents with empty files are accepted, they were refused as
+    "invalid or corrupt torrent file"
+  * Web console: localhost and 127.0.0.1 are always accepted as host name,
+    in Docker http://localhost:7070/ was a host mismatch
+  * Docker: docker-compose.yml uses the prebuilt image, settings in .env
+    (see .env.example). Downloads of new installations are saved in
+    ./downloads; I2PD_BIND and I2PD_PASSWORD open the console and the
+    torrents page to the home network
+  * Build with _FORTIFY_SOURCE=3 set in debian/rules
+
+ -- benerages <97194040+benerages@users.noreply.github.com>  Tue, 22 Dec 2026 23:10:12 +0100
+
 i2pd (3.0.0+git20261220-1+deb13u10) trixie; urgency=medium
 
   * NTCP2: fix an endless loop of RouterInfo frames (since deb13u1). When a
