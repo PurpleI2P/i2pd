@@ -688,6 +688,7 @@ namespace torrents
 	Torrent::Torrent ():
 		m_AnnounceTrackerID (-1), m_Length (0), m_PieceLength (0), m_IsComplete (false),
 		m_IsStopped (false), m_IsSingleFile (true), m_HasPaddings (false), m_IsVerifying (false),
+		m_IsQueuedToVerify (false), m_IsVerificationCancelled (false),
 		m_Uploaded (0), m_Downloaded (0), m_NextUpdateStatusTime (0), m_NextUpdateResumeFileTime (),
 		m_NextReconnectTime (0), m_NextDHTUpdateTime (0), m_LastDHTAnnounceTime (0),
 		m_Error (eTorrentErrorNoError), m_NumPiecesChecked (0)
@@ -1450,6 +1451,7 @@ namespace torrents
 	TorrentStatus Torrent::GetStatus () const
 	{
 		if (m_IsVerifying) return eTorrentStatusVerifyingLocalData;
+		if (m_IsQueuedToVerify) return eTorrentStatusQueuedToVerifyLocalData;
 		if (m_IsStopped) return eTorrentStatusStopped;
 		if (m_IsComplete) return eTorrentStatusSeeding;
 		return eTorrentStatusDownloading;
@@ -1558,7 +1560,17 @@ namespace torrents
 		return numUploadingToPeers;
 	}
 
-	bool Torrent::Verify ()
+	void Torrent::SetVerifying (bool verifying)
+	{
+		if (verifying)
+		{
+			m_NumPiecesChecked = 0;
+			m_IsVerificationCancelled = false;
+		}
+		m_IsVerifying = verifying;
+	}
+
+	bool Torrent::Verify (std::vector<size_t>& damagedPieces) const
 	{
 		m_NumPiecesChecked = 0;
 		bool failed = false;
@@ -1577,6 +1589,11 @@ namespace torrents
 			size_t remainingLen = it->GetFileLength ();
 			while (remainingLen > 0)
 			{
+				if (m_IsVerificationCancelled)
+				{
+					EVP_MD_CTX_free (mdCtx);
+					return false;
+				}
 				auto len = std::min (remainingLen, m_PieceLength - nextPieceOffset);
 				if (it->IsPadding ())
 					memset (piece.data () + nextPieceOffset, 0, len);
@@ -1606,7 +1623,7 @@ namespace torrents
 							if (memcmp (digest, m_Pieces[m_NumPiecesChecked].GetHash (), SHA_DIGEST_LENGTH))
 							{
 								LogPrint (eLogDebug, "Torrents: piece ", m_NumPiecesChecked, " verification failed");
-								m_Pieces[m_NumPiecesChecked].InvalidateAllBlocks ();
+								damagedPieces.push_back (m_NumPiecesChecked); // pieces are used by other threads
 								failed = true;
 							}
 						}
@@ -1678,7 +1695,7 @@ namespace torrents
 
 	float Torrent::GetRecheckProgress () const
 	{
-		if (!m_IsVerifying) return 0;
+		if (!m_IsVerifying || m_Pieces.empty ()) return 0;
 		return (float)m_NumPiecesChecked/(float)m_Pieces.size ();
 	}
 
