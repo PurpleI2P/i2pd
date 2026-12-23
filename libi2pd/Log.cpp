@@ -86,6 +86,7 @@ namespace log
 	{
 		if (!m_IsRunning)
 		{
+			m_IsStopped = false;
 			m_IsRunning = true;
 			m_Thread = new std::thread (std::bind (&Log::Run, this));
 		}
