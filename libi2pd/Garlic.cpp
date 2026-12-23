@@ -900,7 +900,11 @@ namespace garlic
 			}
 		}
 		if (numExpiredTags > 0)
+		{
 			LogPrint (eLogDebug, "Garlic: ", numExpiredTags, " ECIESx25519 tags expired for ", GetIdentHash().ToBase64 ());
+			if (m_ECIESx25519Tags.bucket_count () > 4*m_ECIESx25519Tags.size () + ECIESX25519_TAGSET_MAX_NUM_TAGS)
+				m_ECIESx25519Tags.rehash (0);
+		}
 	}
 
 	void GarlicDestination::RemoveDeliveryStatusSession (uint32_t msgID)
