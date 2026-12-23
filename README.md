@@ -4,7 +4,7 @@
 [![License](https://img.shields.io/github/license/benerages/i2pd)](https://github.com/benerages/i2pd/blob/openssl/LICENSE)
 [![Docker pulls](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/benerages/i2pd/badges/docker-pulls.json&cacheSeconds=3600)](https://github.com/benerages/i2pd/pkgs/container/i2pd)
 [![.deb downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/benerages/i2pd/badges/deb-downloads.json&cacheSeconds=3600)](https://github.com/benerages/i2pd/releases)
-[![All downloads](https://img.shields.io/github/downloads/benerages/i2pd/total?label=all%20downloads)](https://github.com/benerages/i2pd/releases)
+[![All downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/benerages/i2pd/badges/all-downloads.json&cacheSeconds=3600)](https://github.com/benerages/i2pd/releases)
 
 A security-hardened fork of **[PurpleI2P/i2pd](https://github.com/PurpleI2P/i2pd)** (the C++ I2P router daemon) with an upgraded Web Console (health dashboard, live sparklines, persistent runtime settings, log viewer, address book), a modernized offline BitTorrent Web UI, salted SHA-256 RPC authentication, Docker / Docker Compose support, and prebuilt **Debian 13 (`trixie`)** packages for **`amd64`** and **`arm64`**.
 

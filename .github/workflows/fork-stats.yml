@@ -41,34 +41,42 @@ jobs:
           if (n >= 1000000) printf "%.1fM", n/1000000;
           else if (n >= 1000) printf "%.1fk", n/1000;
           else printf "%d", n }'; }
-        badge() { # file label message color
-          jq -n --arg l "$2" --arg m "$3" --arg c "$4" \
-            '{schemaVersion: 1, label: $l, message: $m, color: $c, namedLogo: "docker"}' > "out/$1"; }
-        badge_deb() {
-          jq -n --arg l "$2" --arg m "$3" --arg c "$4" \
-            '{schemaVersion: 1, label: $l, message: $m, color: $c, namedLogo: "debian"}' > "out/$1"; }
+        badge() { # file label count color [logo]
+          jq -n --arg l "$2" --arg m "$(fmt "$3")" --arg c "$4" --arg g "${5:-}" \
+            '{schemaVersion: 1, label: $l, message: $m, color: $c}
+              + if $g == "" then {} else {namedLogo: $g} end' > "out/$1"; }
 
-        # --- GHCR pulls (not exposed by the REST API; read the public package page) ---
-        owner="${REPO%%/*}"
-        page=$(curl -fsSL "https://github.com/${REPO}/pkgs/container/${PACKAGE}" || true)
-        pulls=$(printf '%s' "$page" | tr -d '\n' \
-          | grep -oP 'Total downloads</span>\s*<h3 title="\K[0-9]+' | head -n1 || true)
-        if [ -z "${pulls}" ]; then
-          echo "::warning::Could not read GHCR pull count (package missing or private?)"
-          badge docker-pulls.json "docker pulls" "n/a" "lightgrey"
-        else
-          badge docker-pulls.json "docker pulls" "$(fmt "$pulls")" "blue"
+        # --- GHCR pulls (not exposed by the REST API; read the public package pages) ---
+        # "Total downloads" of the package counts every pull of a multi-arch image at least twice:
+        # the tagged index and the untagged image of the platform. So add up the tagged versions only.
+        url="https://github.com/${REPO}/pkgs/container/${PACKAGE}/versions?filters%5Bversion_type%5D=tagged"
+        pulls=0 versions=0 expected=""
+        for page in $(seq 50); do
+          html=$(curl -fsSL "${url}&page=${page}" | tr -d '\n' || true)
+          [ -n "$expected" ] || expected=$(grep -oP '[0-9,]+(?= tagged)' <<< "$html" | head -n1 | tr -d ',' || true)
+          counts=$(grep -oP '</svg>\s*\K[0-9,]+(?=\s*<span class="sr-only">Version downloads)' <<< "$html" | tr -d ',' || true)
+          [ -n "$counts" ] || break
+          pulls=$(awk -v s="$pulls" '{s+=$1} END {print s}' <<< "$counts")
+          versions=$((versions + $(wc -l <<< "$counts")))
+        done
+        if [ "$versions" -eq 0 ] || [ "$versions" != "$expected" ]; then
+          echo "::warning::Could not read GHCR pull counts (${versions} of ${expected:-?} versions), keeping the old badges"
+          pulls=""
         fi
 
-        # --- .deb downloads across all releases ---
+        # --- .deb downloads across all releases, without SHA256SUMS ---
         gh api --paginate "repos/${REPO}/releases?per_page=100" \
           --jq '.[].assets[] | select(.name | endswith(".deb")) | [.name, .download_count] | @tsv' > debs.tsv
         total=$(awk -F'\t' '{s+=$2} END {print s+0}' debs.tsv)
         amd64=$(awk -F'\t' '$1 ~ /_amd64\.deb$/ {s+=$2} END {print s+0}' debs.tsv)
         arm64=$(awk -F'\t' '$1 ~ /_arm64\.deb$/ {s+=$2} END {print s+0}' debs.tsv)
-        badge_deb deb-downloads.json ".deb downloads" "$(fmt "$total")" "A81D33"
-        badge_deb deb-amd64.json ".deb amd64" "$(fmt "$amd64")" "A81D33"
-        badge_deb deb-arm64.json ".deb arm64" "$(fmt "$arm64")" "A81D33"
+        badge deb-downloads.json ".deb downloads" "$total" "A81D33" debian
+        badge deb-amd64.json ".deb amd64" "$amd64" "A81D33" debian
+        badge deb-arm64.json ".deb arm64" "$arm64" "A81D33" debian
+        if [ -n "$pulls" ]; then
+          badge docker-pulls.json "docker pulls" "$pulls" "blue" docker
+          badge all-downloads.json "all downloads" "$((pulls + total))" "brightgreen"
+        fi
 
         jq -n --argjson p "${pulls:-null}" --argjson t "$total" --argjson a "$amd64" --argjson r "$arm64" \
           --arg ts "$(date -u +%FT%TZ)" \
