@@ -17,6 +17,11 @@ i2pd (3.0.0+git20261223-1+deb13u12) trixie; urgency=medium
     it was started again afterwards
   * Torrents: damaged pieces found by a verification are discarded in the
     service thread, they could be in use for uploads at that moment
+  * Torrents: damaged or missing parts of a complete torrent are downloaded
+    again after a verification, it was still shown as complete. Its files
+    have the extension .part until that is done. If there are no files at
+    all, e.g. because the disk is not mounted, the torrent stops with an
+    error instead
 
  -- benerages <97194040+benerages@users.noreply.github.com>  Wed, 23 Dec 2026 19:47:06 +0100
 

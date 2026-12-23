@@ -1463,7 +1463,7 @@ namespace torrents
 		std::lock_guard<std::mutex> l(m_VerificationMutex);
 		if (m_IsVerificationStopped || FindVerification (torrent)) return;
 		torrent->SetQueuedToVerify (true);
-		m_VerificationQueue.push_back (std::make_shared<Verification>(Verification{ torrent, restart, isFinalCheck, false, {} }));
+		m_VerificationQueue.push_back (std::make_shared<Verification>(Verification{ torrent, restart, isFinalCheck, false, false, {} }));
 		if (!m_CurrentVerification)
 			StartNextVerification ();
 	}
@@ -1494,17 +1494,6 @@ namespace torrents
 
 	void TorrentsTunnel::RunVerification (std::shared_ptr<Verification> verification)
 	{
-		auto complete = [this, verification](bool success)
-		{
-			std::lock_guard<std::mutex> l(m_VerificationMutex);
-			if (m_IsVerificationStopped) return;
-			boost::asio::post (GetService (), [tunnel = weak_from_this (), verification, success]()
-				{
-					auto s = std::static_pointer_cast<TorrentsTunnel>(tunnel.lock ());
-					if (s) s->VerificationComplete (verification, success);
-				});
-		};
-
 		{
 			std::lock_guard<std::mutex> l(m_VerificationMutex);
 			if (m_IsVerificationStopped || verification != m_CurrentVerification) return;
@@ -1514,18 +1503,20 @@ namespace torrents
 			{
 				try
 				{
-					m_VerifyingTorrent = std::async (std::launch::async, [verification, complete]()
+					m_VerifyingTorrent = std::async (std::launch::async, [this, verification]()
 						{
 							bool success = false;
 							try
 							{
 								success = verification->torrent->Verify (verification->damagedPieces);
+								if (!success && !verification->torrent->HasReadableFiles ())
+									verification->filesFailed = true;
 							}
 							catch (const std::exception& ex)
 							{
 								LogPrint (eLogError, "TorrentsTunnel: Verification exception: ", ex.what ());
 							}
-							complete (success);
+							PostVerificationComplete (verification, success);
 						});
 					return;
 				}
@@ -1535,23 +1526,56 @@ namespace torrents
 				}
 			}
 		}
-		complete (false);
+		PostVerificationComplete (verification, false);
+	}
+
+	void TorrentsTunnel::PostVerificationComplete (std::shared_ptr<Verification> verification, bool success)
+	{
+		std::lock_guard<std::mutex> l(m_VerificationMutex);
+		if (m_IsVerificationStopped) return;
+		boost::asio::post (GetService (), [tunnel = weak_from_this (), verification, success]()
+			{
+				auto s = std::static_pointer_cast<TorrentsTunnel>(tunnel.lock ());
+				if (s) s->VerificationComplete (verification, success);
+			});
 	}
 
 	void TorrentsTunnel::VerificationComplete (std::shared_ptr<Verification> verification, bool success)
 	{
+		auto torrent = verification->torrent;
 		{
 			std::lock_guard<std::mutex> l(m_VerificationMutex);
 			if (m_IsVerificationStopped || verification != m_CurrentVerification) return;
 			if (m_VerifyingTorrent.valid ())
 				m_VerifyingTorrent.get (); // about to return
-			for (auto it: verification->damagedPieces)
-				verification->torrent->GetPiece (it).InvalidateAllBlocks ();
-			verification->torrent->SetVerifying (false);
+			if (!verification->cancelled && !verification->filesFailed && !verification->damagedPieces.empty ())
+			{
+				LogPrint (eLogWarning, "TorrentsTunnel: ", verification->damagedPieces.size (), " damaged pieces found in ", torrent->GetName ());
+				for (auto it: verification->damagedPieces)
+					torrent->GetPiece (it).InvalidateAllBlocks ();
+				verification->damagedPieces.clear ();
+				if (torrent->IsComplete ())
+				{
+					if (torrent->HasPaddings ()) torrent->SetPaddingBlocks ();
+					// not complete anymore, we get back here after that
+					boost::asio::post (GetDiskIOService (), [this, verification]()
+						{
+							ResetCompleteTorrent (verification);
+						});
+					return;
+				}
+			}
+			torrent->SetVerifying (false);
 			StartNextVerification ();
 			if (verification->cancelled) return;
 		}
-		auto torrent = verification->torrent;
+		if (verification->filesFailed)
+		{
+			// e.g. disk is not mounted. Don't download everything again
+			LogPrint (eLogError, "TorrentsTunnel: Can't access files of ", torrent->GetName ());
+			torrent->SetError (eTorrentErrorFilesystemError);
+			return;
+		}
 		LogPrint (success ? eLogInfo : eLogWarning, "TorrentsTunnel: Torrent verification ",
 			success ? "succeeded " : "failed ", torrent->GetName ());
 		if (verification->isFinalCheck)
@@ -1568,6 +1592,20 @@ namespace torrents
 		}
 		else if (verification->restart)
 			StartTorrent (torrent);
+	}
+
+	void TorrentsTunnel::ResetCompleteTorrent (std::shared_ptr<Verification> verification)
+	{
+		auto torrent = verification->torrent;
+		bool removed;
+		{
+			std::lock_guard<std::mutex> l(m_VerificationMutex);
+			if (m_IsVerificationStopped) return;
+			removed = FindTorrent (torrent->GetInfoHash ()) != torrent;
+		}
+		if (!removed && !torrent->SetIncomplete ())
+			verification->filesFailed = true;
+		PostVerificationComplete (verification, false);
 	}
 
 	void TorrentsTunnel::CancelVerification (std::shared_ptr<Torrent> torrent)

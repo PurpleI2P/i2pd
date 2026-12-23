@@ -97,6 +97,7 @@ namespace torrents
 				bool restart; // start torrent after verification
 				bool isFinalCheck; // of finished download
 				bool cancelled;
+				bool filesFailed; // can't be read or renamed
 				std::vector<size_t> damagedPieces;
 			};
 
@@ -200,7 +201,9 @@ namespace torrents
 			std::shared_ptr<Verification> FindVerification (std::shared_ptr<Torrent> torrent) const; // m_VerificationMutex must be locked
 			void StartNextVerification (); // m_VerificationMutex must be locked
 			void RunVerification (std::shared_ptr<Verification> verification); // in disk I/O thread
+			void PostVerificationComplete (std::shared_ptr<Verification> verification, bool success);
 			void VerificationComplete (std::shared_ptr<Verification> verification, bool success);
+			void ResetCompleteTorrent (std::shared_ptr<Verification> verification); // in disk I/O thread
 			void CancelVerification (std::shared_ptr<Torrent> torrent);
 			void StopVerification ();
 
