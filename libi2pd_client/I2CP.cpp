@@ -221,7 +221,7 @@ namespace client
 					if (ecode != boost::asio::error::operation_aborted)
 					{
 						LogPrint (eLogInfo, "I2CP: LeaseSet creation timeout expired. Terminate");
-						if (s->m_Owner) s->m_Owner->Stop ();
+						if (s->m_Owner) s->m_Owner->PostStop ();
 					}
 				});
 			}
@@ -482,6 +482,12 @@ namespace client
 	void I2CPSession::Stop ()
 	{
 		Terminate ();
+	}
+
+	void I2CPSession::PostStop ()
+	{
+		// terminate from the server's thread, so a RunnableI2CPDestination's thread is joined, not self-joined
+		boost::asio::post (m_Owner.GetService (), std::bind (&I2CPSession::Stop, shared_from_this ()));
 	}
 
 	void I2CPSession::ReadProtocolByte ()

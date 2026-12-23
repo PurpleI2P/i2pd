@@ -164,6 +164,7 @@ namespace client
 
 			void Start ();
 			void Stop ();
+			void PostStop (); // stop from the server's thread
 			uint16_t GetSessionID () const { return m_SessionID; };
 			std::shared_ptr<const I2CPDestination> GetDestination () const { return m_Destination; };
 
