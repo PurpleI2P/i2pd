@@ -504,6 +504,16 @@ namespace garlic
 		}
 		else
 		{
+			if (!receiveTagset || receiveTagset->GetTrimBehind () < ECIESX25519_MAX_NUM_GENERATED_TAGS)
+			{
+				LogPrint (eLogError, "Garlic: New key received too early for tagset");
+				return;
+			}
+			if (!m_NextTagset.expired ())
+			{
+				LogPrint (eLogWarning, "Garlic: New tagset is already pending");
+				return;
+			}
 			uint16_t keyID = bufbe16toh (buf); buf += 2; // keyID
 			bool newKey = flag & ECIESX25519_NEXT_KEY_REQUEST_REVERSE_KEY_FLAG;
 			if (!m_NextReceiveRatchet)
@@ -544,7 +554,8 @@ namespace garlic
 			newTagset->NextSessionTagRatchet ();
 			GenerateMoreReceiveTags (newTagset, (GetOwner () && GetOwner ()->GetNumRatchetInboundTags () > 0) ?
 				GetOwner ()->GetNumRatchetInboundTags () : ECIESX25519_MAX_NUM_GENERATED_TAGS);
-			receiveTagset->Expire ();
+			m_NextTagset = newTagset;
+			m_PrevTagset = receiveTagset;
 
 			LogPrint (eLogDebug, "Garlic: Next receive tagset ", tagsetID, " created");
 			m_SendReverseKey = true;
@@ -991,6 +1002,16 @@ namespace garlic
 			GenerateMoreReceiveTags (receiveTagset, moreTags);
 		if (index > 0)
 			receiveTagset->SetTrimBehind (index);
+		if (!m_NextTagset.expired () && m_NextTagset.lock () == receiveTagset)
+		{
+			m_NextTagset.reset ();
+			auto prev = m_PrevTagset.lock ();
+			if (prev)
+			{
+				prev->Expire ();
+				m_PrevTagset.reset ();
+			}
+		}
 		return true;
 	}
 
