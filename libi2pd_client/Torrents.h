@@ -144,6 +144,7 @@ namespace torrents
 			bool Save (size_t offset, const uint8_t * buf, size_t len);
 			bool Load (size_t offset, uint8_t * buf, size_t len);
 			void Complete ();
+			bool Rename (bool isPart); // between complete file and .part
 			void Close ();
 
 			const std::filesystem::path& GetFullFilePath () const { return m_FullFilePath; }
@@ -311,6 +312,7 @@ namespace torrents
 
 			bool IsComplete () const { return m_IsComplete; }
 			void SetComplete ();
+			bool SetIncomplete (); // damaged pieces must be invalidated before, called in disk I/O thread
 			bool IsStopped () const { return m_IsStopped; }
 			void SetStopped (bool stopped) { m_IsStopped = stopped; }
 			bool IsActive () const { return !m_Connections.empty (); }
@@ -318,7 +320,9 @@ namespace torrents
 			bool IsSingleFile () const { return m_IsSingleFile; }
 			bool HasPaddings () const { return m_HasPaddings; }
 			bool IsVerifying () const { return m_IsVerifying; }
-			void SetVerifying (bool verifying) { m_IsVerifying = verifying; }
+			void SetVerifying (bool verifying);
+			void SetQueuedToVerify (bool queued) { m_IsQueuedToVerify = queued; }
+			void CancelVerification () { m_IsVerificationCancelled = true; } // Verify returns as soon as possible
 
 			std::string_view GetAnnounce () const { return m_Announce; }
 			void SetAnnounce (std::string_view announce) { m_Announce = announce; }
@@ -394,7 +398,8 @@ namespace torrents
 			std::string GetTrackerError (size_t trackerID) const { return (trackerID < m_TrackerStats.size ()) ? std::get<6>(m_TrackerStats[trackerID]) : ""; }
 			void SetTrackerError (size_t trackerID, std::string_view error);
 
-			bool Verify (); // should be called in seperate thread
+			bool Verify (std::vector<size_t>& damagedPieces) const; // should be called in seperate thread
+			bool HasReadableFiles () const; // false if there are no files at all or an existing one can't be opened
 
 			void StartDownloadingInfo (size_t infoSize); // for magnets
 			bool UpdateInfoBlock (size_t block, const uint8_t * buf, size_t len); // return true if complete
@@ -424,13 +429,15 @@ namespace torrents
 			std::vector<Piece> m_Pieces;
 			std::vector<TrackerStats> m_TrackerStats;
 			std::unordered_map<i2p::data::IdentHash, std::weak_ptr<PeerConnection> > m_Connections; // remote ident hash -> connection
-			bool m_IsComplete, m_IsStopped, m_IsSingleFile, m_HasPaddings, m_IsVerifying;
+			std::atomic<bool> m_IsComplete;
+			bool m_IsStopped, m_IsSingleFile, m_HasPaddings;
+			std::atomic<bool> m_IsVerifying, m_IsQueuedToVerify, m_IsVerificationCancelled;
 			std::list<std::shared_ptr<TorrentFile> > m_Files;
 			size_t m_Uploaded, m_Downloaded;
 			uint64_t m_NextUpdateStatusTime, m_NextUpdateResumeFileTime, m_NextReconnectTime,
 				m_NextDHTUpdateTime, m_LastDHTAnnounceTime; // in monotonic seconds
 			std::atomic<TorrentError> m_Error; // set by the disk I/O thread too
-			std::atomic<size_t> m_NumPiecesChecked; // for Verify
+			mutable std::atomic<size_t> m_NumPiecesChecked; // for Verify
 	};
 
 	enum PeerConnectionOrigin

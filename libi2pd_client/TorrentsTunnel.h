@@ -23,6 +23,7 @@
 #include <unordered_set>
 #include <mutex>
 #include <functional>
+#include <future>
 #include <boost/asio.hpp>
 #include <boost/beast.hpp>
 #include "HTTP.h"
@@ -88,6 +89,16 @@ namespace torrents
 					auto& GetService () { return GetIOService (); }
 					void Start () { StartIOService (); }
 					void Stop () { StopWorkAndFinishTasks (); }
+			};
+
+			struct Verification
+			{
+				std::shared_ptr<Torrent> torrent;
+				bool restart; // start torrent after verification
+				bool isFinalCheck; // of finished download
+				bool cancelled;
+				bool filesFailed; // can't be read or renamed
+				std::vector<size_t> damagedPieces;
 			};
 
 			using TrackerInfo = std::tuple<i2p::http::URL, bool, uint64_t, uint64_t, uint16_t>;
@@ -185,8 +196,16 @@ namespace torrents
 				std::shared_ptr<Torrent> torrent, std::string_view dest, uint16_t port,
 				uint16_t fromPort, TrackerAnnounceEvent event);
 
-			bool StartVerifyingTorrent (std::shared_ptr<Torrent> torrent, bool stopped,
-				std::function<void (bool)> verificationComplete = nullptr);
+			// torrents are verified one by one
+			void QueueVerification (std::shared_ptr<Torrent> torrent, bool restart, bool isFinalCheck);
+			std::shared_ptr<Verification> FindVerification (std::shared_ptr<Torrent> torrent) const; // m_VerificationMutex must be locked
+			void StartNextVerification (); // m_VerificationMutex must be locked
+			void RunVerification (std::shared_ptr<Verification> verification); // in disk I/O thread
+			void PostVerificationComplete (std::shared_ptr<Verification> verification, bool success);
+			void VerificationComplete (std::shared_ptr<Verification> verification, bool success);
+			void ResetCompleteTorrent (std::shared_ptr<Verification> verification); // in disk I/O thread
+			void CancelVerification (std::shared_ptr<Torrent> torrent);
+			void StopVerification ();
 
 		private:
 
@@ -203,8 +222,12 @@ namespace torrents
 			// transactionID->(trackerID, from_port, torrent, timestamp monotonic milliseconds)
 			std::unique_ptr<TorrentsDHT> m_DHT;
 			bool m_Web;
-			//verifying
-			std::future<void> m_VerifyingTorrent;
+			// verifying
+			mutable std::mutex m_VerificationMutex; // for everything below
+			std::list<std::shared_ptr<Verification> > m_VerificationQueue;
+			std::shared_ptr<Verification> m_CurrentVerification;
+			bool m_IsVerificationStopped = false;
+			std::future<void> m_VerifyingTorrent; // last member, because destructor waits for it
 	};
 
 }

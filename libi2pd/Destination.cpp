@@ -1642,6 +1642,7 @@ namespace client
 				m_Keys, keySections, tunnels, IsPublic (), publishedTimestamp, isPublishedEncrypted);
 			if (isPublishedEncrypted) // encrypt if type 5
 				ls2 = std::make_shared<i2p::data::LocalEncryptedLeaseSet2> (ls2, m_Keys, GetAuthType (), m_AuthKeys);
+			if (!ls2->GetBufferLen ()) return; // couldn't be signed, there is nothing to publish
 			leaseSet = ls2;
 			m_LastPublishedTimestamp = publishedTimestamp;
 		}

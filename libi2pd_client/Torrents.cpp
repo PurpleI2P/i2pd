@@ -278,6 +278,24 @@ namespace torrents
 		Close ();
 	}
 
+	bool TorrentFile::Rename (bool isPart)
+	{
+		if (isPart == m_IsPart || m_IsPadding || !m_FileLength) return true;
+		Close (); // make sure file is closed before renaming
+		auto from = m_FullFilePath, to = m_FullFilePath;
+		(isPart ? to : from) += ".part";
+		std::error_code ec;
+		if (std::filesystem::exists (from, ec))
+			std::filesystem::rename (from, to, ec);
+		if (ec)
+		{
+			LogPrint (eLogError, "Torrents: Can't rename ", from, " : ", ec.message ());
+			return false;
+		}
+		m_IsPart = isPart;
+		return true;
+	}
+
 	void TorrentFile::Open ()
 	{
 		if (m_File.is_open () && !m_File)
@@ -688,6 +706,7 @@ namespace torrents
 	Torrent::Torrent ():
 		m_AnnounceTrackerID (-1), m_Length (0), m_PieceLength (0), m_IsComplete (false),
 		m_IsStopped (false), m_IsSingleFile (true), m_HasPaddings (false), m_IsVerifying (false),
+		m_IsQueuedToVerify (false), m_IsVerificationCancelled (false),
 		m_Uploaded (0), m_Downloaded (0), m_NextUpdateStatusTime (0), m_NextUpdateResumeFileTime (),
 		m_NextReconnectTime (0), m_NextDHTUpdateTime (0), m_LastDHTAnnounceTime (0),
 		m_Error (eTorrentErrorNoError), m_NumPiecesChecked (0)
@@ -1266,6 +1285,20 @@ namespace torrents
 			it->Complete ();
 	}
 
+	bool Torrent::SetIncomplete ()
+	{
+		if (!m_IsComplete) return true;
+		SaveTorrentResumeFile (); // before renaming, otherwise good pieces are lost if we get interrupted
+		for (auto it: m_Files)
+			if (!it->Rename (true))
+			{
+				for (auto it1: m_Files) it1->Rename (false);
+				return false;
+			}
+		m_IsComplete = false;
+		return true;
+	}
+
 	void Torrent::SaveTorrentResumeFile ()
 	{
 		auto [bitfield, have] = CreateBitfield ();
@@ -1450,6 +1483,7 @@ namespace torrents
 	TorrentStatus Torrent::GetStatus () const
 	{
 		if (m_IsVerifying) return eTorrentStatusVerifyingLocalData;
+		if (m_IsQueuedToVerify) return eTorrentStatusQueuedToVerifyLocalData;
 		if (m_IsStopped) return eTorrentStatusStopped;
 		if (m_IsComplete) return eTorrentStatusSeeding;
 		return eTorrentStatusDownloading;
@@ -1558,7 +1592,17 @@ namespace torrents
 		return numUploadingToPeers;
 	}
 
-	bool Torrent::Verify ()
+	void Torrent::SetVerifying (bool verifying)
+	{
+		if (verifying)
+		{
+			m_NumPiecesChecked = 0;
+			m_IsVerificationCancelled = false;
+		}
+		m_IsVerifying = verifying;
+	}
+
+	bool Torrent::Verify (std::vector<size_t>& damagedPieces) const
 	{
 		m_NumPiecesChecked = 0;
 		bool failed = false;
@@ -1577,18 +1621,24 @@ namespace torrents
 			size_t remainingLen = it->GetFileLength ();
 			while (remainingLen > 0)
 			{
+				if (m_IsVerificationCancelled)
+				{
+					EVP_MD_CTX_free (mdCtx);
+					return false;
+				}
 				auto len = std::min (remainingLen, m_PieceLength - nextPieceOffset);
 				if (it->IsPadding ())
 					memset (piece.data () + nextPieceOffset, 0, len);
-				else if (f)
+				else if (verifyPiece)
 				{
-					if (verifyPiece)
+					if (f.is_open ())
+					{
+						f.clear (); // next pieces might be readable after a failed one
+						f.seekg (it->GetFileLength () - remainingLen);
 						f.read ((char *)piece.data () + nextPieceOffset, len);
-					else
-						f.seekg (len, std::ios::cur);
+					}
+					if (!f) pieceFailed = true;
 				}
-				else
-					pieceFailed = true;
 				remainingLen -= len;
 				nextPieceOffset += len;
 				if (nextPieceOffset == m_Pieces[m_NumPiecesChecked].GetSize ())
@@ -1596,6 +1646,7 @@ namespace torrents
 					// piece complete
 					if (verifyPiece)
 					{
+						bool damaged = pieceFailed;
 						if (!pieceFailed)
 						{
 							uint8_t digest[SHA_DIGEST_LENGTH];
@@ -1603,15 +1654,14 @@ namespace torrents
 							EVP_DigestUpdate (mdCtx, piece.data (), nextPieceOffset);
 							unsigned int l = SHA_DIGEST_LENGTH;
 							EVP_DigestFinal_ex (mdCtx, digest, &l);
-							if (memcmp (digest, m_Pieces[m_NumPiecesChecked].GetHash (), SHA_DIGEST_LENGTH))
-							{
-								LogPrint (eLogDebug, "Torrents: piece ", m_NumPiecesChecked, " verification failed");
-								m_Pieces[m_NumPiecesChecked].InvalidateAllBlocks ();
-								failed = true;
-							}
+							damaged = memcmp (digest, m_Pieces[m_NumPiecesChecked].GetHash (), SHA_DIGEST_LENGTH);
 						}
-						else
+						if (damaged)
+						{
+							LogPrint (eLogDebug, "Torrents: piece ", m_NumPiecesChecked, " verification failed");
+							damagedPieces.push_back (m_NumPiecesChecked); // pieces are used by other threads
 							failed = true;
+						}
 					}
 					m_NumPiecesChecked++;
 					nextPieceOffset = 0;
@@ -1624,6 +1674,26 @@ namespace torrents
 		}
 		EVP_MD_CTX_free (mdCtx);
 		return !failed;
+	}
+
+	bool Torrent::HasReadableFiles () const
+	{
+		bool found = false;
+		for (auto it: m_Files)
+		{
+			if (it->IsPadding () || !it->GetFileLength ()) continue;
+			auto filename = it->GetFullFilePath ();
+			if (it->IsPart ()) filename += ".part";
+			std::error_code ec;
+			if (!std::filesystem::exists (filename, ec))
+			{
+				if (ec) return false;
+				continue;
+			}
+			if (!std::ifstream (filename, std::ifstream::binary)) return false;
+			found = true;
+		}
+		return found;
 	}
 
 	void Torrent::StartDownloadingInfo (size_t infoSize)
@@ -1678,7 +1748,7 @@ namespace torrents
 
 	float Torrent::GetRecheckProgress () const
 	{
-		if (!m_IsVerifying) return 0;
+		if (!m_IsVerifying || m_Pieces.empty ()) return 0;
 		return (float)m_NumPiecesChecked/(float)m_Pieces.size ();
 	}
 

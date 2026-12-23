@@ -10,7 +10,7 @@ TESTS = \
 	test-http-merge_chunked test-http-req test-http-res test-http-url test-http-url_decode test-http-client-address \
 	test-gost test-gost-sig test-base-64 test-aeadchacha20poly1305 test-blinding \
 	test-elligator test-eddsa test-aes test-ntcp2-routerinfo test-reseed-cancel \
-	test-torrent-files
+	test-torrent-files test-torrents-verify
 
 ifneq (, $(findstring mingw, $(SYS))$(findstring windows-gnu, $(SYS))$(findstring cygwin, $(SYS)))
 	CXXFLAGS += -DWIN32_LEAN_AND_MEAN
@@ -72,6 +72,9 @@ test-reseed-cancel: test-reseed-cancel.cpp $(LIBI2PD)
 
 test-torrent-files: test-torrent-files.cpp $(LIBI2PDCLIENT) $(LIBI2PD)
 	$(CXX) $(CXXFLAGS) $(NEEDED_CXXFLAGS) $(INCFLAGS) -I../libi2pd_client $(LDFLAGS) -o $@ $^ -lboost_json$(BOOST_SUFFIX) -lboost_url$(BOOST_SUFFIX) $(LDLIBS)
+
+test-torrents-verify: test-torrents-verify.cpp $(LIBI2PDCLIENT) $(LIBI2PD)
+	$(CXX) $(CXXFLAGS) -fno-access-control $(NEEDED_CXXFLAGS) $(INCFLAGS) -I../libi2pd_client $(LDFLAGS) -o $@ $^ -lboost_json$(BOOST_SUFFIX) -lboost_url$(BOOST_SUFFIX) $(LDLIBS)
 
 run: $(TESTS)
 	@for TEST in $(TESTS); do echo Running $$TEST; ./$$TEST || exit 1 ; done
