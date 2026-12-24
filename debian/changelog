@@ -1,3 +1,20 @@
+i2pd (3.0.0+git20261224-1+deb13u13) trixie; urgency=medium
+
+  * Merge upstream af5ec421
+    - I2CP: a session is stopped from the server's thread if the client
+      doesn't create a LeaseSet in time, i2pd could crash
+    - Torrents: queued requests that can't be served anymore are rejected,
+      the peer waited for them
+    - Garlic (ECIES ratchet): the previous tagset expires when the peer uses
+      the new one. It expired after 3 minutes even if the peer still used it
+  * Garlic (ECIES ratchet): a new tagset that was never used expires when it
+    is replaced
+  * Torrents web: Bitwarden doesn't report the sign-in page as interfering
+    and turn off its inline menu anymore. Closed dialogs are not part of the
+    page now
+
+ -- benerages <97194040+benerages@users.noreply.github.com>  Thu, 24 Dec 2026 21:20:58 +0000
+
 i2pd (3.0.0+git20261223-1+deb13u12) trixie; urgency=medium
 
   * Merge upstream 4eca961c
