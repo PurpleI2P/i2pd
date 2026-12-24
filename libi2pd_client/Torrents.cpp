@@ -2372,7 +2372,7 @@ namespace torrents
 				{
 					while (!s->m_IncomingRequestsQueue.empty () && s->m_NumPieces < MAX_NUM_PIECES)
 					{
-						s->SendRequestedBlock (s->m_IncomingRequestsQueue.front ());
+						s->HandleRequestedBlock (s->m_IncomingRequestsQueue.front ());
 						s->m_IncomingRequestsQueue.pop_front ();
 					}
 					if (s->m_IsRemoteChoked && s->m_IncomingRequestsQueue.size () < 2*MAX_NUM_PIECES)
@@ -2461,6 +2461,12 @@ namespace torrents
 				SendRejectRequestMsg (index, offset, length);
 			return;
 		}
+		HandleRequestedBlock ({index, offset, length});
+	}
+
+	void PeerConnection::HandleRequestedBlock (const RequestedBlock& requestedBlock)
+	{
+		auto [index, offset, length] = requestedBlock;
 		if (index < m_Torrent->GetNumPieces ())
 		{
 			LogPrint (eLogDebug, "Torrents: Received request index ", index, " offset ", offset, " length ", length);

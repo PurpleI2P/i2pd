@@ -533,6 +533,7 @@ namespace torrents
 
 			std::optional<RequestedBlock> GetNextBlockToRequest ();
 			bool RequestNextBlocks ();
+			void HandleRequestedBlock (const RequestedBlock& requestedBlock);
 			bool SendRequestedBlock (const RequestedBlock& requestedBlock);
 
 		private:
