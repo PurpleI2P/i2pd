@@ -133,8 +133,8 @@ namespace tunnel
 		{
 			m_NumInboundHops = inHops > MAX_NUM_RECORDS ? MAX_NUM_RECORDS : inHops;
 			m_NumOutboundHops = outHops > MAX_NUM_RECORDS ? MAX_NUM_RECORDS : outHops;
-			m_NumInboundTunnels = inQuant;
-			m_NumOutboundTunnels = outQuant;
+			m_NumInboundTunnels = inQuant > TUNNEL_POOL_MAX_INBOUND_TUNNELS_QUANTITY ? TUNNEL_POOL_MAX_INBOUND_TUNNELS_QUANTITY : inQuant;
+			m_NumOutboundTunnels = outQuant > TUNNEL_POOL_MAX_OUTBOUND_TUNNELS_QUANTITY ? TUNNEL_POOL_MAX_OUTBOUND_TUNNELS_QUANTITY : outQuant;
 			ClampVariance (); // hops changed, keep hops + variance within bounds
 			return true;
 		}
