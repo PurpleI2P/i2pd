@@ -128,6 +128,7 @@
 
     // --- Modals (native <dialog>: top layer, focus trapping, Esc) ---
     function openModal(modalEl) {
+        if (!modalEl.isConnected) document.body.appendChild(modalEl);
         if (!modalEl.open) modalEl.showModal();
     }
 
@@ -151,9 +152,13 @@
         });
     });
 
-    [el.magnetModal, el.deleteModal, el.rpcModal, el.dhtModal].forEach(modal => {
+    closableModals().forEach(modal => {
         modal.addEventListener("click", ev => {
             if (ev.target === modal) closeModal(modal);
+        });
+        // "close" is dispatched asynchronously, the dialog might be open again
+        modal.addEventListener("close", () => {
+            if (!modal.open) modal.remove();
         });
     });
 
@@ -1275,6 +1280,9 @@
     }
 
     // Boot
+    // Closed dialogs stay out of the document: Bitwarden moves its inline menu to the top once per
+    // <dialog> it finds, open or not, and with several of them it reports the page as interfering
+    closableModals().forEach(modal => modal.remove());
     initTheme();
     el.tunnelBadge.textContent = window.location.pathname.replace(/\/web\/?$/, "") || "/rpc";
     util.auth.status()
