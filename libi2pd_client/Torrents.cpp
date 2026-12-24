@@ -2372,7 +2372,9 @@ namespace torrents
 				{
 					while (!s->m_IncomingRequestsQueue.empty () && s->m_NumPieces < MAX_NUM_PIECES)
 					{
-						s->SendRequestedBlock (s->m_IncomingRequestsQueue.front ());
+						const auto& requestedBlock = s->m_IncomingRequestsQueue.front ();
+						if (!s->SendRequestedBlock (requestedBlock) && s->m_IsFast)
+							std::apply (std::bind_front(&PeerConnection::SendRejectRequestMsg, s), requestedBlock); // send reject if failed to send
 						s->m_IncomingRequestsQueue.pop_front ();
 					}
 					if (s->m_IsRemoteChoked && s->m_IncomingRequestsQueue.size () < 2*MAX_NUM_PIECES)
