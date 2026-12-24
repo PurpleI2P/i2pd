@@ -589,7 +589,10 @@ namespace garlic
 			newTagset->NextSessionTagRatchet ();
 			GenerateMoreReceiveTags (newTagset, (GetOwner () && GetOwner ()->GetNumRatchetInboundTags () > 0) ?
 				GetOwner ()->GetNumRatchetInboundTags () : ECIESX25519_MAX_NUM_GENERATED_TAGS);
-			receiveTagset->Expire ();
+			// receiveTagset expires once the peer uses the new one, our reverse key might be lost
+			if (auto unused = m_PendingNextReceiveTagset.lock ())
+				unused->Expire (); // replaced after ECIESX25519_PENDING_NEXT_TAGSET_TIMEOUT
+			m_PrevReceiveTagset = receiveTagset;
 			m_PendingNextReceiveTagset = newTagset;
 			m_PendingNextReceiveTagsetTimestamp = i2p::util::GetSecondsSinceEpoch ();
 
@@ -1019,6 +1022,14 @@ namespace garlic
 			GenerateMoreReceiveTags (receiveTagset, moreTags);
 		if (index > 0)
 			receiveTagset->SetTrimBehind (index);
+		if (m_PendingNextReceiveTagset.lock () == receiveTagset)
+		{
+			// peer switched to it
+			m_PendingNextReceiveTagset.reset ();
+			if (auto prev = m_PrevReceiveTagset.lock ())
+				prev->Expire ();
+			m_PrevReceiveTagset.reset ();
+		}
 		return true;
 	}
 
@@ -1042,11 +1053,7 @@ namespace garlic
 				if (m_SendReverseKey && receiveTagset->GetTagSetID () == m_NextReceiveRatchet->GetReceiveTagSetID ())
 					m_SendReverseKey = false; // tag received on new tagset
 				if (receiveTagset)
-				{
 					receiveTagset->MessageReceived ();
-					if (m_PendingNextReceiveTagset.lock () == receiveTagset)
-						m_PendingNextReceiveTagset.reset (); // peer switched to it
-				}
 				if (receiveTagset->IsNS ())
 				{
 					// our of sequence NSR
@@ -1413,15 +1420,8 @@ namespace garlic
 	{
 		if (GetOwner ())
 		{
-			for (int i = 0; i < numTags; i++)
-			{
-				auto tag = GetOwner ()->AddECIESx25519SessionNextTag (receiveTagset);
-				if (!tag)
-				{
-					LogPrint (eLogError, "Garlic: Can't create new ECIES-X25519-AEAD-Ratchet tag for receive tagset");
-					break;
-				}
-			}
+			if (!GetOwner ()->AddECIESx25519SessionNextTags (receiveTagset, numTags))
+				LogPrint (eLogError, "Garlic: Can't create new ECIES-X25519-AEAD-Ratchet ", numTags, " tags for receive tagset");
 		}
 	}
 

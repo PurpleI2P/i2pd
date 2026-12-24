@@ -1135,6 +1135,16 @@ namespace garlic
 		return tag;
 	}
 
+	bool GarlicDestination::AddECIESx25519SessionNextTags (ReceiveRatchetTagSetPtr tagset, int numTags)
+	{
+		if (numTags <= 0) return false;
+		if (numTags == 1) return AddECIESx25519SessionNextTag (tagset);
+		m_ECIESx25519Tags.reserve (m_ECIESx25519Tags.size () + numTags);
+		for (int i = 0; i < numTags; i++)
+			if (!AddECIESx25519SessionNextTag (tagset)) return false;
+		return true;
+	}
+
 	void GarlicDestination::AddECIESx25519Session (const uint8_t * staticKey, ECIESX25519AEADRatchetSessionPtr session)
 	{
 		i2p::data::Tag<32> staticKeyTag (staticKey);

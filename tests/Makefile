@@ -10,7 +10,7 @@ TESTS = \
 	test-http-merge_chunked test-http-req test-http-res test-http-url test-http-url_decode test-http-client-address \
 	test-gost test-gost-sig test-base-64 test-aeadchacha20poly1305 test-blinding \
 	test-elligator test-eddsa test-aes test-ntcp2-routerinfo test-reseed-cancel \
-	test-torrent-files test-torrents-verify
+	test-torrent-files test-torrents-verify test-ratchet-next-key
 
 ifneq (, $(findstring mingw, $(SYS))$(findstring windows-gnu, $(SYS))$(findstring cygwin, $(SYS)))
 	CXXFLAGS += -DWIN32_LEAN_AND_MEAN
@@ -65,6 +65,9 @@ test-aes: test-aes.cpp $(LIBI2PD)
 	$(CXX) $(CXXFLAGS) $(NEEDED_CXXFLAGS) $(INCFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
 test-ntcp2-routerinfo: test-ntcp2-routerinfo.cpp $(LIBI2PD)
+	$(CXX) $(CXXFLAGS) -fno-access-control $(NEEDED_CXXFLAGS) $(INCFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+test-ratchet-next-key: test-ratchet-next-key.cpp $(LIBI2PD)
 	$(CXX) $(CXXFLAGS) -fno-access-control $(NEEDED_CXXFLAGS) $(INCFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
 test-reseed-cancel: test-reseed-cancel.cpp $(LIBI2PD)
