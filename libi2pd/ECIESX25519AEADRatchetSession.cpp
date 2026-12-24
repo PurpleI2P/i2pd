@@ -1400,15 +1400,8 @@ namespace garlic
 	{
 		if (GetOwner ())
 		{
-			for (int i = 0; i < numTags; i++)
-			{
-				auto tag = GetOwner ()->AddECIESx25519SessionNextTag (receiveTagset);
-				if (!tag)
-				{
-					LogPrint (eLogError, "Garlic: Can't create new ECIES-X25519-AEAD-Ratchet tag for receive tagset");
-					break;
-				}
-			}
+			if (!GetOwner ()->AddECIESx25519SessionNextTags (receiveTagset, numTags))
+				LogPrint (eLogError, "Garlic: Can't create new ECIES-X25519-AEAD-Ratchet ", numTags, " tags for receive tagset");
 		}
 	}
 
