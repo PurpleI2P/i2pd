@@ -509,10 +509,15 @@ namespace garlic
 				LogPrint (eLogError, "Garlic: New key received too early for tagset");
 				return;
 			}
-			if (!m_NextTagset.expired ())
+			if (m_NextTagsetReceiveTime > 0)
 			{
-				LogPrint (eLogWarning, "Garlic: New tagset is already pending");
-				return;
+				if (i2p::util::GetMonotonicSeconds () <= m_NextTagsetReceiveTime + ECIESX25519_PREVIOUS_TAGSET_EXPIRATION_TIMEOUT)
+				{
+					LogPrint (eLogWarning, "Garlic: New tagset is already pending");
+					return;
+				}
+				auto nextTagset = m_NextTagset.lock ();
+				if (nextTagset) nextTagset->Expire ();
 			}
 			uint16_t keyID = bufbe16toh (buf); buf += 2; // keyID
 			bool newKey = flag & ECIESX25519_NEXT_KEY_REQUEST_REVERSE_KEY_FLAG;
@@ -556,6 +561,7 @@ namespace garlic
 				GetOwner ()->GetNumRatchetInboundTags () : ECIESX25519_MAX_NUM_GENERATED_TAGS);
 			m_NextTagset = newTagset;
 			m_PrevTagset = receiveTagset;
+			m_NextTagsetReceiveTime = i2p::util::GetMonotonicSeconds ();
 
 			LogPrint (eLogDebug, "Garlic: Next receive tagset ", tagsetID, " created");
 			m_SendReverseKey = true;
@@ -1002,9 +1008,10 @@ namespace garlic
 			GenerateMoreReceiveTags (receiveTagset, moreTags);
 		if (index > 0)
 			receiveTagset->SetTrimBehind (index);
-		if (!m_NextTagset.expired () && m_NextTagset.lock () == receiveTagset)
+		if (m_NextTagsetReceiveTime > 0 && m_NextTagset.lock () == receiveTagset)
 		{
 			m_NextTagset.reset ();
+			m_NextTagsetReceiveTime = 0;
 			auto prev = m_PrevTagset.lock ();
 			if (prev)
 			{
