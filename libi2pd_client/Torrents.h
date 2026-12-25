@@ -82,7 +82,7 @@ namespace torrents
 	constexpr size_t MAX_INCOMING_REQUESTS_QUEUE_SIZE = 32;
 	constexpr int PIECE_INACTIVITY_TIMEOUT = 22; // in seconds
 	constexpr int HANDSHAKE_RECEIVE_TIMEOUT = 20; // in seconds
-	constexpr int BANDWIDTH_RATE_SAMPLING_INTERVAL = 1500; // in milliseconds
+	constexpr int BANDWIDTH_RATE_DECAY_TIME = 10000; // in milliseconds
 	constexpr int PEER_INACTIVITY_INTERVAL = 16000; // in milliseconds
 	constexpr int TORRENT_FILE_FLUSH_INTERVAL = 30; // in seconds
 	constexpr int TORRENT_FILE_INACTIVITY_TIMEOUT = 90; // in seconds
@@ -469,8 +469,8 @@ namespace torrents
 
 			// stats
 			void ResetStats ();
-			uint64_t GetDownloadRate () const { return m_DownloadRate; }
-			uint64_t GetUploadRate () const { return m_UploadRate; }
+			uint64_t GetDownloadRate () const { return DecayRate (m_DownloadRate, m_LastBlockDownloadTimestamp); }
+			uint64_t GetUploadRate () const { return DecayRate (m_UploadRate, m_LastBlockUploadTimestamp); }
 			bool IsDownloading () const { return m_IsInterested && !m_IsChoked; }
 			bool IsUploading () const { return m_IsRemoteInterested && !m_IsRemoteChoked; }
 			bool IsInterested () const  { return m_IsInterested; }
@@ -482,6 +482,7 @@ namespace torrents
 
 		private:
 
+			static uint64_t DecayRate (uint64_t rate, uint64_t lastBlockTimestamp);
 			void ResetDownloadStats ();
 			void ResetUploadStats ();
 			void Terminate ();
@@ -560,9 +561,8 @@ namespace torrents
 			bool m_IsFast;
 			int m_SuggestedPieceIndex;
 			// stats
-			uint64_t m_DownloadRate, m_UploadRate, m_PrevDownloadRate, m_PrevUploadRate; // B/sec
+			uint64_t m_DownloadRate, m_UploadRate; // B/sec, at last block
 			uint64_t m_LastBlockDownloadTimestamp, m_LastBlockUploadTimestamp; // monotonic milliseconds
-			size_t m_ReceivedSinceLastTimestamp, m_SentSinceLastTimestamp; // bytes
 			size_t m_Downloaded, m_Uploaded; // bytes
 	};
 }
