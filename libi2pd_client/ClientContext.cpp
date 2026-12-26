@@ -283,6 +283,10 @@ namespace client
 		// delete not updated tunnels (not in config anymore)
 		VisitTunnels (true);
 
+		// drop stopped proxies so their destinations are not held during cleanup
+		httpProxy = nullptr;
+		socksProxy = nullptr;
+
 		// delete unused destinations
 		std::unique_lock<std::mutex> l(m_DestinationsMutex);
 		for (auto it = m_Destinations.begin (); it != m_Destinations.end ();)
