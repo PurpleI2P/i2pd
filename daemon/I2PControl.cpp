@@ -481,6 +481,16 @@ namespace client
 		i2p::data::netdb.Reseed ();
 	}
 
+	// fopen takes file name in the ANSI code page on Windows, use the wide API there
+	static FILE * OpenFileForWrite (const std::filesystem::path& path)
+	{
+#ifdef _WIN32
+		return _wfopen (path.c_str (), L"wb");
+#else
+		return fopen (path.c_str (), "wb");
+#endif
+	}
+
 	// certificate
 	void I2PControlService::CreateCertificate (const char *crt_path, const char *key_path)
 	{
@@ -516,7 +526,7 @@ namespace client
 		X509_NAME_free (name);
 
 		// save cert
-		if ((f = fopen (crt_path, "wb")) != NULL)
+		if ((f = OpenFileForWrite (crt_path)) != NULL)
 		{
 			LogPrint (eLogInfo, "I2PControl: Saving new cert to ", crt_path);
 			PEM_write_X509 (f, x509);
@@ -528,7 +538,7 @@ namespace client
 
 		// save key
 		i2p::fs::CreatePrivateFile (key_path);
-		if ((f = fopen (key_path, "wb")) != NULL)
+		if ((f = OpenFileForWrite (key_path)) != NULL)
 		{
 			LogPrint (eLogInfo, "I2PControl: saving cert key to ", key_path);
 			PEM_write_PrivateKey (f, pkey, NULL, NULL, 0, NULL, NULL);
