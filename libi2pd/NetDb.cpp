@@ -1052,7 +1052,9 @@ namespace data
 				if (router && !router->IsUnreachable ())
 				{
 					LogPrint (eLogDebug, "NetDb: Requested RouterInfo ", key, " found");
-					if (PopulateRouterInfoBuffer (router))
+					// return RouterInfo only if requested router is floodfill or us if we are non-floodfill
+					if ((context.IsFloodfill () || router->IsFloodfill () || ident == context.GetIdentHash ()) &&
+						PopulateRouterInfoBuffer (router))
 						replyMsg = CreateDatabaseStoreMsg (router);
 				}
 			}
