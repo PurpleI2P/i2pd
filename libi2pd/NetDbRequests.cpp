@@ -492,9 +492,7 @@ namespace data
 			auto floodfill = netdb.GetClosestFloodfill (randomHash, dest->GetExcludedPeers ());
 			if (floodfill)
 			{
-				if (i2p::transport::transports.IsConnected (floodfill->GetIdentHash ()))
-					throughTunnels = false;
-				if (throughTunnels)
+				if (throughTunnels && !i2p::transport::transports.IsConnected (floodfill->GetIdentHash ()))
 				{
 					msgs.push_back (i2p::tunnel::TunnelMessageBlock
 						{
