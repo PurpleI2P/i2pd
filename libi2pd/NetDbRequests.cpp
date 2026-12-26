@@ -410,8 +410,8 @@ namespace data
 		if (isExploratory && !m_DiscoveredRouterHashes.empty ())
 		{
 			// request outstanding routers
-			for (auto it: m_DiscoveredRouterHashes)
-				RequestRouter (it);
+			for (const auto& [routerHash, direct]: m_DiscoveredRouterHashes)
+				RequestRouter (routerHash, direct);
 			m_DiscoveredRouterHashes.clear ();
 			m_DiscoveredRoutersTimer.cancel ();
 		}
@@ -423,16 +423,16 @@ namespace data
 
 			if (isExploratory)
 				// postpone request
-				m_DiscoveredRouterHashes.push_back (router);
+				m_DiscoveredRouterHashes.emplace_back (router, dest->IsDirect ());
 			else
 				// send request right a way
-				RequestRouter (router);
+				RequestRouter (router, dest->IsDirect ());
 		}
 		if (isExploratory && !m_DiscoveredRouterHashes.empty ())
 			ScheduleDiscoveredRoutersRequest ();
 	}
 
-	void NetDbRequests::RequestRouter (const IdentHash& router)
+	void NetDbRequests::RequestRouter (const IdentHash& router, bool direct)
 	{
 		auto r = netdb.FindRouter (router);
 		if (!r || i2p::util::GetMillisecondsSinceEpoch () > r->GetTimestamp () + 3600*1000LL)
@@ -440,7 +440,7 @@ namespace data
 			// router with ident not found or too old (1 hour)
 			LogPrint (eLogDebug, "NetDbReq: Found new/outdated router. Requesting RouterInfo...");
 			if (!IsRouterBanned (router))
-				RequestDestination (router, nullptr, true);
+				RequestDestination (router, nullptr, direct);
 			else
 				LogPrint (eLogDebug, "NetDbReq: Router ", router.ToBase64 (), " is banned. Skipped");
 		}
@@ -562,7 +562,8 @@ namespace data
 		{
 			if (!m_DiscoveredRouterHashes.empty ())
 			{
-				RequestRouter (m_DiscoveredRouterHashes.front ());
+				const auto& [routerHash, direct] = m_DiscoveredRouterHashes.front ();
+				RequestRouter (routerHash, direct);
 				m_DiscoveredRouterHashes.pop_front ();
 				if (!m_DiscoveredRouterHashes.empty ()) // more hashes to request
 					ScheduleDiscoveredRoutersRequest ();
