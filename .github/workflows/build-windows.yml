@@ -54,7 +54,7 @@ jobs:
         msystem: ${{ matrix.msystem }}
         install: >-
           base-devel git mingw-w64-${{ matrix.arch }}-${{ matrix.compiler }} mingw-w64-${{ matrix.arch }}-openssl mingw-w64-${{ matrix.arch }}-zlib
-          ${{ matrix.build_deps && format('mingw-w64-{0}-cmake mingw-w64-{0}-ninja', matrix.arch) || format('mingw-w64-{0}-boost mingw-w64-{0}-miniupnpc', matrix.arch) }}
+          ${{ matrix.build_deps && format('mingw-w64-{0}-cmake mingw-w64-{0}-ninja mingw-w64-{0}-libquadmath', matrix.arch) || format('mingw-w64-{0}-boost mingw-w64-{0}-miniupnpc', matrix.arch) }}
         update: true
 
     # MSYS2 no longer ships Boost and miniupnpc for i686 and x86_64 (MINGW32/MINGW64)
@@ -104,7 +104,7 @@ jobs:
         install: >-
           base-devel git mingw-w64-${{ matrix.arch }}-cmake mingw-w64-${{ matrix.arch }}-ninja mingw-w64-${{ matrix.arch }}-${{ matrix.compiler }}
           mingw-w64-${{ matrix.arch }}-openssl mingw-w64-${{ matrix.arch }}-zlib
-          ${{ !matrix.build_deps && format('mingw-w64-{0}-boost mingw-w64-{0}-miniupnpc', matrix.arch) || '' }}
+          ${{ !matrix.build_deps && format('mingw-w64-{0}-boost mingw-w64-{0}-miniupnpc', matrix.arch) || format('mingw-w64-{0}-libquadmath', matrix.arch) }}
         update: true
 
     # MSYS2 no longer ships Boost and miniupnpc for x86_64 (MINGW64)
@@ -138,7 +138,7 @@ jobs:
       uses: msys2/setup-msys2@v2
       with:
         msystem: MINGW32
-        install: base-devel git mingw-w64-i686-gcc mingw-w64-i686-zlib mingw-w64-i686-cmake mingw-w64-i686-ninja
+        install: base-devel git mingw-w64-i686-gcc mingw-w64-i686-libquadmath mingw-w64-i686-zlib mingw-w64-i686-cmake mingw-w64-i686-ninja
         cache: true
         update: true
 
