@@ -1640,7 +1640,7 @@ namespace torrents
 			if (it->IsPadding ())
 			{
 				auto [pieceIndex, pieceOffset] = lldiv (offset, m_PieceLength);
-				if ((size_t)pieceIndex > m_Pieces.size ()) return;
+				if ((size_t)pieceIndex >= m_Pieces.size ()) return;
 				size_t fileOffset = 0;
 				while (fileOffset < it->GetFileLength ())
 				{
