@@ -1842,7 +1842,16 @@ namespace torrents
 			{
 				m_NumRequests = 0; // if we need to send keep-alive, all pending requests are invalid now
 				bool requested = false;
-				if (!m_Torrent->IsComplete () && m_Torrent->HasIncompletePieces (m_RemoteBitfield))
+				if (m_Torrent->IsComplete ())
+				{
+					if (!m_IsRemoteInterested)
+					{
+						LogPrint (eLogInfo, "Torrent: Remote peer is not interested in complete torrent");
+						Close ();
+						return;
+					}
+				}
+				else if (m_Torrent->HasIncompletePieces (m_RemoteBitfield))
 				{
 					 // try to request if we still have blocks to request
 					if (!m_IsChoked)
