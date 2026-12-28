@@ -20,6 +20,7 @@
 #include "Config.h"
 #include "version.h"
 #include "Log.h"
+#include "FS.h"
 
 using namespace boost::program_options;
 
@@ -503,8 +504,8 @@ namespace config {
 
 		if (!config.is_open())
 		{
-			ThrowFatal ("Missing or unreadable config file: ", path);
-			std::cerr << "missing/unreadable config file: " << path << std::endl;
+			ThrowFatal ("Missing or unreadable config file: ", i2p::fs::PathToUTF8 (path));
+			std::cerr << "missing/unreadable config file: " << path.string () << std::endl;
 			exit(EXIT_FAILURE);
 		}
 

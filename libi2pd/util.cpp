@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <string>
 #include <array>
+#include <vector>
 #include <unordered_set>
 #include <utility> // for C++20 with boost < 1.81
 #include <boost/asio.hpp>
@@ -50,6 +51,7 @@
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 #include <shlobj.h>
+#include <shellapi.h>
 
 #if defined(_MSC_VER)
 const DWORD MS_VC_EXCEPTION = 0x406D1388;
@@ -363,6 +365,38 @@ namespace util
 		}
 		return ret;
 	}
+
+#ifdef _WIN32
+	void ConvertArgsToUTF8 ([[maybe_unused]] int& argc, [[maybe_unused]] char**& argv)
+	{
+#if defined(__GLIBCXX__) // libstdc++ only, libc++ and MSVC use the ANSI code page for std::string in path
+		static std::vector<std::string> args; // argv must stay valid until exit
+		static std::vector<char *> ptrs;
+		if (!ptrs.empty ()) // already converted
+		{
+			argc = (int)args.size ();
+			argv = ptrs.data ();
+			return;
+		}
+		int wargc = 0;
+		LPWSTR * wargv = CommandLineToArgvW (GetCommandLineW (), &wargc);
+		if (!wargv) return;
+		for (int i = 0; i < wargc; i++)
+		{
+			int len = WideCharToMultiByte (CP_UTF8, 0, wargv[i], -1, nullptr, 0, nullptr, nullptr);
+			args.emplace_back (len > 1 ? len - 1 : 0, '\0');
+			if (len > 1)
+				WideCharToMultiByte (CP_UTF8, 0, wargv[i], -1, args.back ().data (), len, nullptr, nullptr);
+		}
+		LocalFree (wargv);
+		for (auto& it: args)
+			ptrs.push_back (it.data ());
+		ptrs.push_back (nullptr);
+		argc = wargc;
+		argv = ptrs.data ();
+#endif
+	}
+#endif
 
 	uint_fast32_t GetRngSeed ()
 	{

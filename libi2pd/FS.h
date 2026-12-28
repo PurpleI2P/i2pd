@@ -16,6 +16,8 @@
 #include <span>
 #include <functional>
 #include <filesystem>
+#include <locale>
+#include <boost/property_tree/ptree_fwd.hpp>
 #include <inttypes.h>
 
 namespace i2p
@@ -135,6 +137,16 @@ namespace fs
 	bool Remove (const std::filesystem::path& path);
 
 	bool Rename (std::string_view from, std::string_view to);
+
+	/**
+	 * @brief Same as boost::property_tree::read_ini/write_ini with file name, but open the file by path.
+	 * Boost opens it by narrow file name, which is the ANSI code page on Windows,
+	 * so non-ASCII paths can't be opened. Throw boost::property_tree::ini_parser_error
+	 */
+	void ReadINI (const std::filesystem::path& path, boost::property_tree::ptree& pt,
+		const std::locale& loc = std::locale ());
+	void WriteINI (const std::filesystem::path& path, const boost::property_tree::ptree& pt,
+		int flags = 0, const std::locale& loc = std::locale ());
 
 	uint32_t GetLastUpdateTime (const std::filesystem::path& path); // seconds since epoch
 

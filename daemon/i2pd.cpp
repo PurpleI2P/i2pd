@@ -8,6 +8,7 @@
 
 #include <stdlib.h>
 #include "Daemon.h"
+#include "util.h"
 
 #if defined(QT_GUI_LIB)
 namespace i2p
@@ -25,6 +26,9 @@ int main( int argc, char* argv[] )
 #else
 int main( int argc, char* argv[] )
 {
+#ifdef _WIN32
+	i2p::util::ConvertArgsToUTF8 (argc, argv);
+#endif
 	if (Daemon.init(argc, argv))
 	{
 		if (Daemon.start())

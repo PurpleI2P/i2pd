@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <fstream>
+#include <boost/property_tree/ptree.hpp>
+#include <boost/property_tree/ini_parser.hpp>
 
 #if defined(MAC_OSX)
 #include <TargetConditionals.h>
@@ -223,10 +225,10 @@ namespace fs
 
 	uint32_t GetLastUpdateTime (const std::filesystem::path& path)
 	{
-		if (!std::filesystem::exists(path))
+		std::error_code ec;
+		if (!std::filesystem::exists(path, ec))
 			return 0;
 
-		std::error_code ec;
 		auto t = std::filesystem::last_write_time (path, ec);
 		if (ec) return 0;
 #if __cpp_lib_chrono >= 201907L // std::chrono::clock_cast
@@ -257,6 +259,41 @@ namespace fs
 			return false;
 		}
 		return true;
+	}
+
+	void ReadINI (const std::filesystem::path& path, boost::property_tree::ptree& pt, const std::locale& loc)
+	{
+		std::ifstream f (path);
+		if (!f)
+			throw boost::property_tree::ini_parser_error ("cannot open file", PathToUTF8 (path), 0);
+		f.imbue (loc);
+		try
+		{
+			boost::property_tree::read_ini (f, pt);
+		}
+		catch (boost::property_tree::ini_parser_error& e)
+		{
+			throw boost::property_tree::ini_parser_error (e.message (), PathToUTF8 (path), e.line ());
+		}
+	}
+
+	void WriteINI (const std::filesystem::path& path, const boost::property_tree::ptree& pt, int flags, const std::locale& loc)
+	{
+		std::ofstream f (path);
+		if (!f)
+			throw boost::property_tree::ini_parser_error ("cannot open file", PathToUTF8 (path), 0);
+		f.imbue (loc);
+		try
+		{
+			boost::property_tree::write_ini (f, pt, flags);
+		}
+		catch (boost::property_tree::ini_parser_error& e)
+		{
+			throw boost::property_tree::ini_parser_error (e.message (), PathToUTF8 (path), e.line ());
+		}
+		f.flush ();
+		if (!f)
+			throw boost::property_tree::ini_parser_error ("write error", PathToUTF8 (path), 0);
 	}
 
 	bool CreateDirectory (const std::filesystem::path& path)

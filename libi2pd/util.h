@@ -355,6 +355,18 @@ namespace util
 
 	uint_fast32_t GetRngSeed ();
 
+#ifdef _WIN32
+	/**
+	 * @brief Converts command line arguments to UTF-8
+	 *
+	 * argv is in the ANSI code page on Windows, but std::filesystem::path of libstdc++ (GCC) expects
+	 * UTF-8 in std::string, so paths with non-ASCII characters break. Replaces argc and argv
+	 * with a UTF-8 copy made from the wide command line. Does nothing with libc++ (Clang) and MSVC,
+	 * where std::filesystem::path uses the ANSI code page as argv does. Call it at the start of main ().
+	 */
+	void ConvertArgsToUTF8 (int& argc, char**& argv);
+#endif
+
 	namespace net
 	{
 		int GetMTU (const boost::asio::ip::address& localAddress);

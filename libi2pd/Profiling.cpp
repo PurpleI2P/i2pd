@@ -6,7 +6,6 @@
 * See full license text in LICENSE file at top of project tree
 */
 
-#include <sys/stat.h>
 #include <unordered_map>
 #include <list>
 #include <thread>
@@ -82,11 +81,11 @@ namespace data
 
 		// save to file
 		std::string ident = identHash.ToBase64 ();
-		std::string path = g_ProfilesStorage.Path(ident).string ();
+		auto path = g_ProfilesStorage.Path(ident);
 
 		try
 		{
-			boost::property_tree::write_ini (path, pt, 0, std::locale::classic());
+			i2p::fs::WriteINI (path, pt, 0, std::locale::classic());
 		}
 		catch (std::exception& ex)
 		{
@@ -110,7 +109,7 @@ namespace data
 
 		try
 		{
-			boost::property_tree::read_ini (path.string (), pt, std::locale::classic());
+			i2p::fs::ReadINI (path, pt, std::locale::classic());
 		}
 		catch (std::exception& ex)
 		{
@@ -387,16 +386,16 @@ namespace data
 	static void DeleteFilesFromDisk ()
 	{
 		auto files = g_ProfilesStorage.Traverse ();
-		struct stat st;
 		std::time_t now = std::time(nullptr);
 		for (const auto& path: files)
 		{
-			if (stat(path.string ().c_str(), &st) != 0)
+			std::time_t mtime = i2p::fs::GetLastUpdateTime (path);
+			if (!mtime)
 			{
-				LogPrint(eLogWarning, "Profiling: Can't stat(): ", path);
+				LogPrint(eLogWarning, "Profiling: Can't get modification time of ", path);
 				continue;
 			}
-			if (now - st.st_mtime >= PEER_PROFILE_EXPIRATION_TIMEOUT)
+			if (now - mtime >= PEER_PROFILE_EXPIRATION_TIMEOUT)
 			{
 				LogPrint(eLogDebug, "Profiling: Removing expired peer profile: ", path);
 				i2p::fs::Remove(path);

@@ -629,7 +629,7 @@ namespace client
 				{
 					if (it.extension () != ".conf") continue;
 					LogPrint(eLogDebug, "Clients: Tunnels extra config file: ", it);
-					ReadTunnels (it.string (), numClientTunnels, numServerTunnels);
+					ReadTunnels (it, numClientTunnels, numServerTunnels);
 				}
 			}
 		}
@@ -661,7 +661,7 @@ namespace client
 	// Fallback for a file rejected as a whole: a single malformed line makes read_ini throw
 	// and every tunnel is lost, including sections that are correct. Read section by section
 	// instead, so that only unreadable ones are skipped
-	int ClientContext::ReadTunnelsBySection (const std::string& tunConf, boost::property_tree::ptree& pt)
+	int ClientContext::ReadTunnelsBySection (const std::filesystem::path& tunConf, boost::property_tree::ptree& pt)
 	{
 		std::ifstream f (tunConf);
 		if (!f.is_open ()) return 0;
@@ -682,11 +682,11 @@ namespace client
 		return numSections;
 	}
 
-	void ClientContext::ReadTunnels (const std::string& tunConf, int& numClientTunnels, int& numServerTunnels)
+	void ClientContext::ReadTunnels (const std::filesystem::path& tunConf, int& numClientTunnels, int& numServerTunnels)
 	{
 		boost::property_tree::ptree pt;
 		try {
-			boost::property_tree::read_ini (tunConf, pt);
+			i2p::fs::ReadINI (tunConf, pt);
 		} catch (std::exception& ex) {
 			LogPrint (eLogWarning, "Clients: Can't read ", tunConf, ": ", ex.what ());
 			pt.clear ();

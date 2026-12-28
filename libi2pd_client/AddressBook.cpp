@@ -261,7 +261,7 @@ namespace client
 		if (!m_HostsFile.empty ())
 		{
 			// dump full hosts.txt
-			std::ofstream f (m_HostsFile, std::ofstream::out); // in text mode
+			std::ofstream f (std::filesystem::path (m_HostsFile), std::ofstream::out); // in text mode
 			if (f.is_open ())
 			{
 				for (const auto& it: addresses)

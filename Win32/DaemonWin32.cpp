@@ -34,7 +34,13 @@ namespace util
 
 		i2p::log::SetThrowFunction ([](const std::string& s)
 			{
-				MessageBox(0, TEXT(s.c_str ()), TEXT("i2pd"), MB_ICONERROR | MB_TASKMODAL | MB_OK );
+				// message is usually UTF-8, but may contain ANSI text (e.g. system error messages)
+				std::wstring ws (s.size (), L'\0');
+				int len = MultiByteToWideChar (CP_UTF8, MB_ERR_INVALID_CHARS, s.data (), (int)s.size (), ws.data (), (int)ws.size ());
+				if (len <= 0)
+					len = MultiByteToWideChar (CP_ACP, 0, s.data (), (int)s.size (), ws.data (), (int)ws.size ());
+				ws.resize (len > 0 ? len : 0);
+				MessageBoxW (0, ws.c_str (), L"i2pd", MB_ICONERROR | MB_TASKMODAL | MB_OK );
 			}
 		);
 
