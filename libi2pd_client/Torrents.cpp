@@ -492,7 +492,16 @@ namespace torrents
 		}
 		if (!m_Blocks->IsBlockAvailable (blockIndex))
 		{
-			if (!m_Data) NewDataBuffer ();
+			if (!m_Data)
+			{
+				if (m_Blocks->IsBlockRequested (blockIndex))
+					NewDataBuffer ();
+				else
+				{
+					LogPrint (eLogWarning, "Torrents: Unsolicited piece block ", blockIndex);
+					return false;
+				}
+			}
 			memcpy (m_Data + offset, block, len);
 			if (m_Blocks->BlockReceived (blockIndex))
 			{
