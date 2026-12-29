@@ -2460,10 +2460,14 @@ namespace stream
 
 	bool StreamingDestination::DeleteStream (uint32_t recvStreamID)
 	{
-		auto it = m_Streams.find (recvStreamID);
-		if (it == m_Streams.end ())
-			return false;
-		auto s = it->second;
+		std::shared_ptr<Stream> s;
+		{
+			std::lock_guard<std::mutex> l(m_StreamsMutex);
+			auto it = m_Streams.find (recvStreamID);
+			if (it == m_Streams.end ())
+				return false;
+			s = it->second;
+		}
 		boost::asio::post (m_Owner->GetService (), [this, s] ()
 			{
 				s->Close (); // try to send FIN
