@@ -101,7 +101,8 @@ namespace data
 		auto path = g_ProfilesStorage.Path(ident);
 		boost::property_tree::ptree pt;
 
-		if (!std::filesystem::exists(path))
+		std::error_code ec;
+		if (!std::filesystem::exists(path, ec))
 		{
 			LogPrint(eLogWarning, "Profiling: No profile yet for ", ident);
 			return;
