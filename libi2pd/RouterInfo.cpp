@@ -624,6 +624,11 @@ namespace data
 			return false;
 		}
 		f.write ((char *)buf->data (), buf->GetBufferLen ());
+		if (f.fail ())
+		{
+			LogPrint (eLogError, "RouterInfo: Can't write to ", fullPath);
+			return false;
+		}
 		return true;
 	}
 
