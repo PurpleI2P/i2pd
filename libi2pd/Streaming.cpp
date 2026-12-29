@@ -2368,7 +2368,7 @@ namespace stream
 				auto it = m_SavedPackets.find (receiveStreamID);
 				if (it != m_SavedPackets.end ())
 					it->second.push_back (packet);
-				else
+				else if (m_SavedPackets.size () < MAX_PENDING_INCOMING_BACKLOG)
 				{
 					m_SavedPackets.emplace (receiveStreamID, std::list<Packet *>{ packet });
 					auto timer = std::make_shared<boost::asio::steady_timer> (m_Owner->GetService ());
@@ -2387,6 +2387,11 @@ namespace stream
 							}
 						}
 					});
+				}
+				else
+				{
+					LogPrint (eLogWarning, "Streaming: Incoming streams without SYN exceeds ", MAX_PENDING_INCOMING_BACKLOG);
+					DeletePacket (packet);
 				}
 			}
 		}
