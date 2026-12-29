@@ -114,28 +114,27 @@ namespace util
 				LogPrint(eLogDebug, "Default pledge values are set");
 				// TODO: remove that not need
 				// proc used in daemonunix, flock used in daemonunix, unix using
-				pledge("stdio rpath wpath cpath inet dns unix recvfd sendfd proc error mcast chown flock",nullptr);
-			} else {
+				pledge("stdio rpath wpath cpath inet dns unix recvfd sendfd proc error mcast chown flock fattr",nullptr);
+			}
+			else
+			{
 				std::ifstream f(pledge_file);
-				if(!f) {
+				if(!f)
+				{
 					std::cerr << "Can't open pledge file " << pledge_file<<std::endl;
 					exit(1);
 				}
 				std::string line;
 				std::vector<std::string> rules;
-				while(std::getline(f, line)){
+				while(std::getline(f, line))
 					rules.push_back(line);
-				}
-				if(f.bad()) {
+				if(f.bad())
 					std::cerr << "IO error with pledge file" << std::endl;
-				}
 				std::ostringstream out;
 				for(auto r : rules)
 					out << r << " ";
 				pledge(out.str().c_str(), nullptr);
 			}
-
-
 		};
 		auto unveil_path = [](std::string path, std::string rules = "r")
 		{
