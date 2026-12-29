@@ -1182,7 +1182,10 @@ namespace torrents
 				if (!it.IsComplete ())
 				{
 					if (conn->IsPieceAvailable (ind) && (!skipRequested || !it.IsRequested ()))
+					{
 						sortedByNumPeers.emplace (ind, it.GetNumPeers (), it.GetData () ? 0 : rng ()); // partially donwloaded piece has higher priority
+						if (sortedByNumPeers.size () > MAX_NUM_PIECES_TO_SELECT_FROM) break; // if too many pieces in torrent
+					}
 					numIncompletedPieces++;
 				}
 				ind++;

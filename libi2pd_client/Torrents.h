@@ -64,6 +64,7 @@ namespace torrents
 	constexpr size_t MIN_PIECE_LENGTH = 16*1024; // 16K
 	constexpr size_t MAX_PIECE_LENGTH = 256*1024*1024; // 256M
 	constexpr size_t MAX_NUM_TORRENT_PIECES = 1024*1024; // 1M
+	constexpr size_t MAX_NUM_PIECES_TO_SELECT_FROM = 10*1024;
 	constexpr size_t MAX_TORRENT_LENGTH = MAX_PIECE_LENGTH*MAX_NUM_TORRENT_PIECES; // 256T
 	constexpr size_t MAX_NUM_TORRENT_FILES = 10000;
 	constexpr int MIN_TRACKER_REQUESTS_INTERVAL = 15*1000; // in milliseconds
