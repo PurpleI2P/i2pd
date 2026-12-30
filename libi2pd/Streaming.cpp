@@ -2367,7 +2367,15 @@ namespace stream
 				packet->from = nullptr; // session might be invalid when saved packet gets handled
 				auto it = m_SavedPackets.find (receiveStreamID);
 				if (it != m_SavedPackets.end ())
-					it->second.push_back (packet);
+				{
+					if (it->second.size () < 2*INITIAL_WINDOW_SIZE)
+						it->second.push_back (packet);
+					else
+					{
+						LogPrint (eLogWarning, "Streaming: Too many saved packets for incoming stream ", receiveStreamID);
+						DeletePacket (packet);
+					}
+				}
 				else if (m_SavedPackets.size () < MAX_PENDING_INCOMING_BACKLOG)
 				{
 					m_SavedPackets.emplace (receiveStreamID, std::list<Packet *>{ packet });
