@@ -16,6 +16,7 @@
 #include <thread>
 #include <vector>
 #include <list>
+#include <tuple>
 #include <unordered_map>
 #include <boost/asio.hpp>
 #include "util.h"
@@ -277,7 +278,35 @@ namespace client
 			bool isUpdated; // transient, used during reload only
 	};
 
+	class I2PUDPForwardTunnel
+	{
+		 // UDP socket, i2p address where request came from, request from port, request to port. creation time in monotonic seconds
+		using Connection = std::tuple<boost::asio::ip::udp::socket, i2p::data::IdentHash, uint16_t, uint16_t, uint64_t>;
+		public:
 
+			I2PUDPForwardTunnel (std::shared_ptr<i2p::client::ClientDestination> localDestination,
+				const boost::asio::ip::udp::endpoint& forwardTo, bool silent = false);
+
+			void Start ();
+			void Stop ();
+
+		private:
+
+			void HandleDatagram (const i2p::data::IdentityEx& from, uint16_t fromPort, uint16_t toPort,
+				const uint8_t * buf, size_t len, const i2p::util::Mapping * options);
+			void RecieveResponse (std::shared_ptr<Connection>  conn);
+
+			void ScheduleConnectionsCleanupTimer ();
+			void HandleConnectionsCleanupTimer (const boost::system::error_code& ecode);
+
+		private:
+
+			std::shared_ptr<i2p::client::ClientDestination> m_LocalDestination;
+			boost::asio::ip::udp::endpoint m_ForwardTo;
+			bool m_IsSilent;
+			std::list<std::shared_ptr<Connection> > m_Connections;
+			std::unique_ptr<boost::asio::steady_timer> m_ConnectionsCleanupTimer;
+	};
 }
 }
 

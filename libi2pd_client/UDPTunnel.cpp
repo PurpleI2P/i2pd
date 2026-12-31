@@ -970,5 +970,107 @@ namespace client
 			ScheduleStatsTimer ();
 		}
 	}
+
+	I2PUDPForwardTunnel::I2PUDPForwardTunnel (std::shared_ptr<i2p::client::ClientDestination> localDestination,
+		const boost::asio::ip::udp::endpoint& forwardTo, bool silent):
+		m_LocalDestination (localDestination), m_ForwardTo (forwardTo), m_IsSilent (silent)
+	{
+	}
+
+	void I2PUDPForwardTunnel::Start ()
+	{
+		auto prevNumRatchetInboundTags = m_LocalDestination->GetNumRatchetInboundTags ();
+		auto dgramDest = m_LocalDestination->CreateDatagramDestination (true, i2p::datagram::eDatagramV3);
+		if (dgramDest)
+		{
+			m_LocalDestination->SetNumRatchetInboundTags (prevNumRatchetInboundTags); // we don't need to overwrite number of tags
+			dgramDest->SetReceiver (std::bind_front (&I2PUDPForwardTunnel::HandleDatagram, this));
+		}
+		ScheduleConnectionsCleanupTimer ();
+	}
+
+	void I2PUDPForwardTunnel::Stop ()
+	{
+		if (m_ConnectionsCleanupTimer) m_ConnectionsCleanupTimer->cancel ();
+		auto dgramDest = m_LocalDestination->GetDatagramDestination ();
+		if (dgramDest)
+			dgramDest->ResetReceiver ();
+	}
+
+	void I2PUDPForwardTunnel::HandleDatagram (const i2p::data::IdentityEx& from, uint16_t fromPort, uint16_t toPort,
+		const uint8_t * buf, size_t len, const i2p::util::Mapping * options)
+	{
+		if (!m_LocalDestination) return;
+		std::vector<uint8_t> msg (buf, buf + len);
+		auto conn = std::make_shared<Connection>(boost::asio::ip::udp::socket (m_LocalDestination->GetService ()),
+			from.GetIdentHash (), fromPort, toPort, i2p::util::GetMonotonicSeconds ());
+		std::get<0>(*conn).async_connect (m_ForwardTo,
+		[conn, msg = std::move (msg), this](const boost::system::error_code& ecode)
+		{
+			if (!ecode)
+			{
+				std::vector<boost::asio::const_buffer> bufs;
+				if (!m_IsSilent)
+					bufs.push_back (boost::asio::buffer (std::get<1>(*conn).data (), i2p::data::IdentHash::len));
+				bufs.push_back (boost::asio::buffer (msg));
+				std::get<0>(*conn).async_send (bufs,
+				[conn, msg = std::move (msg), this](const boost::system::error_code& ecode, std::size_t bytes_transferred)
+				{
+					if (!ecode)
+					{
+						m_Connections.emplace_back (conn);
+						RecieveResponse (conn);
+					}
+					else
+						LogPrint (eLogWarning, "UDP Forward: Failed to send packet ", ecode.message ());
+                });
+			}
+			else
+				LogPrint (eLogWarning, "UDP Forward: Can't connect ", ecode.message ());
+		});
+	}
+
+	void I2PUDPForwardTunnel::RecieveResponse (std::shared_ptr<Connection> conn)
+	{
+		std::array<uint8_t, I2P_UDP_MAX_MTU> buf;
+		std::get<0>(*conn).async_receive (boost::asio::buffer(buf),
+		[conn, buf = std::move (buf), this](const boost::system::error_code& ecode, std::size_t bytes_transferred)
+		{
+			auto& [s, ident, fromPort, toPort, ts] = *conn;
+			if (!ecode)
+			{
+				auto dgramDest = m_LocalDestination->GetDatagramDestination ();
+				if (dgramDest)
+					dgramDest->SendRawDatagramTo (buf.data (), bytes_transferred, ident, toPort, fromPort); // ports are inverted
+			}
+			s.close ();
+		});
+	}
+
+	void I2PUDPForwardTunnel::ScheduleConnectionsCleanupTimer ()
+	{
+		if (!m_ConnectionsCleanupTimer && m_LocalDestination)
+			m_ConnectionsCleanupTimer = std::make_unique<boost::asio::steady_timer>(m_LocalDestination->GetService ());
+		if (!m_ConnectionsCleanupTimer) return;
+
+		m_ConnectionsCleanupTimer->cancel ();
+		m_ConnectionsCleanupTimer->expires_after (std::chrono::seconds(I2P_UDP_SESSION_CLEANUP_INTERVAL));
+		m_ConnectionsCleanupTimer->async_wait (std::bind_front (&I2PUDPForwardTunnel::HandleConnectionsCleanupTimer, this));
+	}
+
+	void I2PUDPForwardTunnel::HandleConnectionsCleanupTimer (const boost::system::error_code& ecode)
+	{
+		if (ecode != boost::asio::error::operation_aborted)
+		{
+			auto ts = i2p::util::GetMonotonicSeconds ();
+			std::erase_if (m_Connections, [ts](const std::shared_ptr<Connection>& conn)->bool
+			{
+				if (!conn) return true;
+				if (!std::get<0>(*conn).is_open ()) return true;
+				return ts > std::get<4>(*conn) + I2P_UDP_SESSION_CLEANUP_INTERVAL;
+			});
+			ScheduleConnectionsCleanupTimer ();
+		}
+	}
 }
 }
