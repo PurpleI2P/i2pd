@@ -449,37 +449,42 @@ namespace torrents
 					param = magnet;
 					magnet = "";
 				}
-				static constexpr std::string_view hashPrefix { "xt=urn:btih:" };
+				static constexpr std::string_view xtPrefix { "xt=" };
+				static constexpr std::string_view hashPrefix { "urn:btih:" };
 				static constexpr std::string_view trackerPrefix { "tr=" };
 				static constexpr std::string_view namePrefix { "dn=" };
-				if (param.starts_with (hashPrefix))
+				if (param.starts_with (xtPrefix))
 				{
-					if (param.size () == hashPrefix.size () + infoHash.size ()*2)
+					auto xt = i2p::http::UrlDecode (param.substr (xtPrefix.size ()));
+					if (xt.starts_with (hashPrefix))
 					{
-						// hex string
-						hexStr = param.substr (hashPrefix.size (), infoHash.size ()*2);
-						try
+						if (xt.size () == hashPrefix.size () + infoHash.size ()*2)
 						{
-							boost::algorithm::unhex (hexStr.begin(), hexStr.end(), infoHash.begin());
-							isInfoHashFound = true;
-						}
-						catch (std::exception& ex)
-						{
-							LogPrint (eLogInfo, "TorentsTunnel: Can't unhex magnet hash ", hexStr);
-						}
-					}
-					else
-					{
-						std::string b32 (param.substr (hashPrefix.size ()));
-						boost::algorithm::to_lower (b32);
-						if (i2p::data::Base32ToByteStream (b32, infoHash.data (), infoHash.size ()) == infoHash.size ())
-						{
-							// base32 string
-							isInfoHashFound = true;
-							hexStr = infoHash.ToHexString ();
+							// hex string
+							hexStr = xt.substr (hashPrefix.size (), infoHash.size ()*2);
+							try
+							{
+								boost::algorithm::unhex (hexStr.begin(), hexStr.end(), infoHash.begin());
+								isInfoHashFound = true;
+							}
+							catch (std::exception& ex)
+							{
+								LogPrint (eLogInfo, "TorentsTunnel: Can't unhex magnet hash ", hexStr);
+							}
 						}
 						else
-							LogPrint (eLogInfo, "TorentsTunnel: Unexpected magnet param ", param);
+						{
+							std::string b32 (xt.substr (hashPrefix.size ()));
+							boost::algorithm::to_lower (b32);
+							if (i2p::data::Base32ToByteStream (b32, infoHash.data (), infoHash.size ()) == infoHash.size ())
+							{
+								// base32 string
+								isInfoHashFound = true;
+								hexStr = infoHash.ToHexString ();
+							}
+							else
+								LogPrint (eLogInfo, "TorentsTunnel: Unexpected magnet param ", param);
+						}
 					}
 				}
 				else if (param.starts_with (trackerPrefix))
