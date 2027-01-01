@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2013-2026, The PurpleI2P Project
+* Copyright (c) 2013-2027, The PurpleI2P Project
 *
 * This file is part of Purple i2pd project and licensed under BSD3
 *
@@ -214,6 +214,7 @@ namespace client
 			std::lock_guard<std::mutex> lock(m_ForwardsMutex);
 			m_ServerForwards.clear();
 			m_ClientForwards.clear();
+			m_UDPForwardTunnels.clear();
 		}
 
 #ifndef NO_TORRENTS
@@ -350,19 +351,19 @@ namespace client
 	{
 		std::vector<std::shared_ptr<DatagramSessionInfo> > infos;
 		std::lock_guard<std::mutex> lock(m_ForwardsMutex);
-		for(const auto & c : m_ClientForwards)
+		for(const auto& [ep, tunnel]: m_ClientForwards)
 		{
-			if (c.second->IsLocalDestination(destination))
+			if (tunnel->IsLocalDestination(destination))
 			{
-				for (auto & i : c.second->GetSessions()) infos.push_back(i);
+				for (auto& i: tunnel->GetSessions()) infos.push_back(i);
 				break;
 			}
 		}
-		for(const auto & s : m_ServerForwards)
+		for(const auto& [destport, tunnel]: m_ServerForwards)
 		{
-			if(std::get<0>(s.first) == destination)
+			if (destport.first == destination)
 			{
-				for( auto & i : s.second->GetSessions()) infos.push_back(i);
+				for( auto& i: tunnel->GetSessions()) infos.push_back(i);
 				break;
 			}
 		}
@@ -890,7 +891,8 @@ namespace client
 				else if (type == I2P_TUNNELS_SECTION_TYPE_SERVER
 					|| type == I2P_TUNNELS_SECTION_TYPE_HTTP
 					|| type == I2P_TUNNELS_SECTION_TYPE_IRC
-					|| type == I2P_TUNNELS_SECTION_TYPE_UDPSERVER)
+					|| type == I2P_TUNNELS_SECTION_TYPE_UDPSERVER
+					|| type == I2P_TUNNELS_SECTION_TYPE_UDPFORWARD)
 				{
 					// mandatory params
 					std::string host = section.second.get<std::string> (I2P_SERVER_TUNNEL_HOST);
@@ -968,20 +970,29 @@ namespace client
 							serverTunnel->SetUniqueLocal(isUniqueLocal);
 						}
 						std::lock_guard<std::mutex> lock(m_ForwardsMutex);
-						auto ins = m_ServerForwards.insert(std::make_pair(
-							std::make_pair(localDestination->GetIdentHash(), port),
-							serverTunnel));
-						if (ins.second)
+						auto [it, inserted] = m_ServerForwards.emplace(std::make_pair(localDestination->GetIdentHash(), port), serverTunnel);
+						if (inserted)
 						{
 							serverTunnel->Start();
 							LogPrint(eLogInfo, "Clients: I2P Server Forward created for UDP Endpoint ", host, ":", port, " bound on ", address, " for ",localDestination->GetIdentHash().ToBase32());
 						}
 						else
 						{
-							ins.first->second->isUpdated = true;
+							it->second->isUpdated = true;
 							LogPrint(eLogError, "Clients: I2P Server Forward for destination/port ", m_AddressBook.ToAddress(localDestination->GetIdentHash()), "/", port, " already exists");
 						}
-
+						continue;
+					}
+					if (type == I2P_TUNNELS_SECTION_TYPE_UDPFORWARD)
+					{
+						// udp forward tunnel
+						bool silent = section.second.get (UDP_FORWARD_TUNNEL_SILENT, true);
+						auto forwardTunnel = std::make_shared<I2PUDPForwardTunnel>(localDestination,
+							boost::asio::ip::udp::endpoint(boost::asio::ip::make_address(host), port),
+							silent);
+						auto [it, inserted] = m_UDPForwardTunnels.emplace(std::make_pair(localDestination->GetIdentHash(), port), forwardTunnel);
+						if (inserted)
+							forwardTunnel->Start();
 						continue;
 					}
 

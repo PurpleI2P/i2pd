@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2013-2026, The PurpleI2P Project
+* Copyright (c) 2013-2027, The PurpleI2P Project
 *
 * This file is part of Purple i2pd project and licensed under BSD3
 *
@@ -41,6 +41,7 @@ namespace client
 	const char I2P_TUNNELS_SECTION_TYPE_IRC[] = "irc";
 	const char I2P_TUNNELS_SECTION_TYPE_UDPCLIENT[] = "udpclient";
 	const char I2P_TUNNELS_SECTION_TYPE_UDPSERVER[] = "udpserver";
+	const char I2P_TUNNELS_SECTION_TYPE_UDPFORWARD[] = "udpforward";
 	const char I2P_TUNNELS_SECTION_TYPE_SOCKS[] = "socks";
 	const char I2P_TUNNELS_SECTION_TYPE_WEBSOCKS[] = "websocks";
 	const char I2P_TUNNELS_SECTION_TYPE_HTTPPROXY[] = "httpproxy";
@@ -73,6 +74,7 @@ namespace client
 	const char I2P_SERVER_TUNNEL_ENABLE_UNIQUE_LOCAL[] = "enableuniquelocal";
 	const char I2P_SERVER_TUNNEL_SSL[] = "ssl";
 	const char UDP_CLIENT_TUNNEL_DATAGRAM_VERSION[] = "datagramversion";
+	const char UDP_FORWARD_TUNNEL_SILENT[] = "silent";
 	const char UDP_TUNNEL_MAX_WINDOW[] = "maxwindow";
 	const char TORRENTS_TUNNEL_KEYS[] = "keys";
 	const char TORRENTS_TUNNEL_SIGNATURE_TYPE[] = "signaturetype";
@@ -183,6 +185,7 @@ namespace client
 			std::mutex m_ForwardsMutex;
 			std::map<boost::asio::ip::udp::endpoint, std::shared_ptr<I2PUDPClientTunnel> > m_ClientForwards; // local endpoint -> udp tunnel
 			std::map<std::pair<i2p::data::IdentHash, int>, std::shared_ptr<I2PUDPServerTunnel> > m_ServerForwards; // <destination,port> -> udp tunnel
+			std::map<std::pair<i2p::data::IdentHash, int>, std::shared_ptr<I2PUDPForwardTunnel> > m_UDPForwardTunnels; // <destination,port> -> udp forward
 
 #ifndef NO_TORRENTS
 			std::unordered_map<i2p::data::IdentHash, std::shared_ptr<i2p::torrents::TorrentsTunnel> > m_TorrentsTunnels; // local destination -> torrents tunnel
