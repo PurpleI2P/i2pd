@@ -549,7 +549,12 @@ namespace torrents
 			{ "peersConnected", [](std::shared_ptr<Torrent> torrent) { return boost::json::value(torrent->GetConnections ().size ()); } },
 			{ "fileStats", &JSONRPCHandler::GetFileStats },
 			{ "comment", [](std::shared_ptr<Torrent> torrent) { return boost::json::value(""); } }, // TODO: extract from "comment" dictionary key
-			{ "creator", [](std::shared_ptr<Torrent> torrent) { return boost::json::value(""); } } // TODO: extract from "created by" dictionary key
+			{ "creator", [](std::shared_ptr<Torrent> torrent) { return boost::json::value(""); } }, // TODO: extract from "created by" dictionary key
+			{ "addedDate", [](std::shared_ptr<Torrent> torrent) { return boost::json::value(0); } }, // TODO:
+			{ "dateCreated", [](std::shared_ptr<Torrent> torrent) { return boost::json::value(0); } }, // TODO:
+			{ "doneDate", [](std::shared_ptr<Torrent> torrent) { return boost::json::value(0); } }, // TODO:
+			{ "activityDate", [](std::shared_ptr<Torrent> torrent) { return boost::json::value(0); } }, // TODO:
+			{ "isPrivate", [](std::shared_ptr<Torrent> torrent) { return boost::json::value(false); } } // TODO:
 		};
 		if (torrent)
 		{
@@ -826,6 +831,8 @@ namespace torrents
 		stats["sessionCount"] = 1;
 		stats["filesAdded"] = 0; // TODO:
 		stats["secondsActive"] = 0; // TODO:
+		response["downloadSpeed"] = downloadRate;
+		response["uploadSpeed"] = uploadRate;
 		response["torrentCount"] = torrents.size ();
 		response["pausedTorrentCount"] = numStoppedTorrents;
 		response["activeTorrentCount"] = torrents.size () - numStoppedTorrents;
