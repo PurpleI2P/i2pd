@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2013-2026, The PurpleI2P Project
+* Copyright (c) 2013-2027, The PurpleI2P Project
 *
 * This file is part of Purple i2pd project and licensed under BSD3
 *
@@ -284,11 +284,14 @@ namespace client
 		using Connection = std::tuple<boost::asio::ip::udp::socket, i2p::data::IdentHash, uint16_t, uint16_t, uint64_t>;
 		public:
 
-			I2PUDPForwardTunnel (std::shared_ptr<i2p::client::ClientDestination> localDestination,
+			I2PUDPForwardTunnel (std::string_view name, std::shared_ptr<i2p::client::ClientDestination> localDestination,
 				const boost::asio::ip::udp::endpoint& forwardTo, bool silent = false);
+			~I2PUDPForwardTunnel ();
 
 			void Start ();
 			void Stop ();
+
+			std::string_view GetName () const { return m_Name; }
 
 		private:
 
@@ -301,6 +304,7 @@ namespace client
 
 		private:
 
+			std::string m_Name;
 			std::shared_ptr<i2p::client::ClientDestination> m_LocalDestination;
 			boost::asio::ip::udp::endpoint m_ForwardTo;
 			bool m_IsSilent;

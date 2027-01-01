@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2013-2026, The PurpleI2P Project
+* Copyright (c) 2013-2027, The PurpleI2P Project
 *
 * This file is part of Purple i2pd project and licensed under BSD3
 *
@@ -971,10 +971,17 @@ namespace client
 		}
 	}
 
-	I2PUDPForwardTunnel::I2PUDPForwardTunnel (std::shared_ptr<i2p::client::ClientDestination> localDestination,
+	I2PUDPForwardTunnel::I2PUDPForwardTunnel (std::string_view name,
+		std::shared_ptr<i2p::client::ClientDestination> localDestination,
 		const boost::asio::ip::udp::endpoint& forwardTo, bool silent):
-		m_LocalDestination (localDestination), m_ForwardTo (forwardTo), m_IsSilent (silent)
+		m_Name (name), m_LocalDestination (localDestination), m_ForwardTo (forwardTo),
+		m_IsSilent (silent)
 	{
+	}
+
+	I2PUDPForwardTunnel::~I2PUDPForwardTunnel ()
+	{
+		Stop ();
 	}
 
 	void I2PUDPForwardTunnel::Start ()

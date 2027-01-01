@@ -986,8 +986,8 @@ namespace client
 					if (type == I2P_TUNNELS_SECTION_TYPE_UDPFORWARD)
 					{
 						// udp forward tunnel
-						bool silent = section.second.get (UDP_FORWARD_TUNNEL_SILENT, true);
-						auto forwardTunnel = std::make_shared<I2PUDPForwardTunnel>(localDestination,
+						bool silent = section.second.get (UDP_FORWARD_TUNNEL_SILENT, false);
+						auto forwardTunnel = std::make_shared<I2PUDPForwardTunnel>(name, localDestination,
 							boost::asio::ip::udp::endpoint(boost::asio::ip::make_address(host), port),
 							silent);
 						auto [it, inserted] = m_UDPForwardTunnels.emplace(std::make_pair(localDestination->GetIdentHash(), port), forwardTunnel);
