@@ -1008,18 +1008,18 @@ namespace client
 		const uint8_t * buf, size_t len, const i2p::util::Mapping * options)
 	{
 		if (!m_LocalDestination) return;
-		std::vector<uint8_t> msg (buf, buf + len);
+		auto msg = std::make_unique<std::vector<uint8_t> >(buf, buf + len);
 		auto conn = std::make_shared<Connection>(boost::asio::ip::udp::socket (m_LocalDestination->GetService ()),
 			from.GetIdentHash (), fromPort, toPort, i2p::util::GetMonotonicSeconds ());
 		std::get<0>(*conn).async_connect (m_ForwardTo,
-		[conn, msg = std::move (msg), this](const boost::system::error_code& ecode)
+		[conn, msg = std::move (msg), this](const boost::system::error_code& ecode) mutable
 		{
 			if (!ecode)
 			{
 				std::vector<boost::asio::const_buffer> bufs;
 				if (!m_IsSilent)
 					bufs.push_back (boost::asio::buffer (std::get<1>(*conn).data (), i2p::data::IdentHash::len));
-				bufs.push_back (boost::asio::buffer (msg));
+				bufs.push_back (boost::asio::buffer (*msg));
 				std::get<0>(*conn).async_send (bufs,
 				[conn, msg = std::move (msg), this](const boost::system::error_code& ecode, std::size_t bytes_transferred)
 				{
@@ -1039,8 +1039,8 @@ namespace client
 
 	void I2PUDPForwardTunnel::RecieveResponse (std::shared_ptr<Connection> conn)
 	{
-		std::array<uint8_t, I2P_UDP_MAX_MTU> buf;
-		std::get<0>(*conn).async_receive (boost::asio::buffer(buf),
+		auto buf = std::make_unique<std::array<uint8_t, I2P_UDP_MAX_MTU> >();
+		std::get<0>(*conn).async_receive (boost::asio::buffer(*buf),
 		[conn, buf = std::move (buf), this](const boost::system::error_code& ecode, std::size_t bytes_transferred)
 		{
 			auto& [s, ident, fromPort, toPort, ts] = *conn;
@@ -1048,7 +1048,7 @@ namespace client
 			{
 				auto dgramDest = m_LocalDestination->GetDatagramDestination ();
 				if (dgramDest)
-					dgramDest->SendRawDatagramTo (buf.data (), bytes_transferred, ident, toPort, fromPort); // ports are inverted
+					dgramDest->SendRawDatagramTo (buf->data (), bytes_transferred, ident, toPort, fromPort); // ports are inverted
 			}
 			s.close ();
 		});
