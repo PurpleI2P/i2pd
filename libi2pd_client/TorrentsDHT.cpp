@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2026, The PurpleI2P Project
+* Copyright (c) 2026-2027, The PurpleI2P Project
 *
 * This file is part of Purple i2pd project and licensed under BSD3
 *
@@ -693,12 +693,17 @@ namespace torrents
 		if (it != m_IncomingTokens.end ())
 		{
 			auto node = it->second.first;
-			auto torrent = m_Torrents.emplace (infoHash, std::make_shared<DHTTorrent>()).first->second;
-			torrent->AddPeer (node->peer);
-			SendResponseMsg (CreateDictionary ({
-				{ "id", CreateByteString (std::string_view ((const char *)m_NodeID.data (), m_NodeID.size ())) },
-												}),
-				transactionID, node->peer, node->port + 1); // to rport
+			if (node->id == nodeID)
+			{
+				auto torrent = m_Torrents.emplace (infoHash, std::make_shared<DHTTorrent>()).first->second;
+				torrent->AddPeer (node->peer);
+				SendResponseMsg (CreateDictionary ({
+					{ "id", CreateByteString (std::string_view ((const char *)m_NodeID.data (), m_NodeID.size ())) },
+													}),
+					transactionID, node->peer, node->port + 1); // to rport
+			}
+			else
+				LogPrint (eLogInfo, "TorrentsDHT: Node for announce token doesn't match source");
 		}
 		else
 			LogPrint (eLogInfo, "TorrentsDHT: Token for announce not found");
