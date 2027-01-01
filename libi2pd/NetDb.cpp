@@ -371,9 +371,11 @@ namespace data
 			uint64_t expires;
 			if(LeaseSetBufferValidate(buf, len, expires))
 			{
-				if (it->second->GetIdentHash () != ident)
+				// bind the update to the new buffer's own identity, not the existing record's
+				IdentityEx newIdent (buf, len);
+				if (newIdent.GetIdentHash () != ident)
 				{
-					LogPrint (eLogError, "NetDb: Updated LeaseSet key ", ident.ToBase64 (), " doesn't match ident hash ", it->second->GetIdentHash ().ToBase64 ());
+					LogPrint (eLogError, "NetDb: Updated LeaseSet key ", ident.ToBase64 (), " doesn't match ident hash ", newIdent.GetIdentHash ().ToBase64 ());
 					return false;
 				}
 				if(it->second->GetExpirationTime() < expires)
