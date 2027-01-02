@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2013-2026, The PurpleI2P Project
+* Copyright (c) 2013-2027, The PurpleI2P Project
 *
 * This file is part of Purple i2pd project and licensed under BSD3
 *
@@ -292,7 +292,8 @@ namespace config {
 				"https://reseed2.i2pgit.org/,"
 				"https://reseed.kiota.ch/,"
 				"https://sto01.i2p-reseed.hosted-by.skhron.eu/,"
-				"https://waw01.i2p-reseed.hosted-by.skhron.eu/"
+				"https://waw01.i2p-reseed.hosted-by.skhron.eu/,"
+				"https://reseed.tidepeers.org/"
 			),                                                            "Reseed URLs, separated by comma")
 			("reseed.yggurls", value<std::string>()->default_value(
 				"http://[324:71e:281a:9ed3::ace]:7070/,"
